@@ -61,7 +61,10 @@ jobs:
 
   python:
     name: python bindings
-    runs-on: ubuntu-latest
+    # Pinned: 3.9 is the oldest Python the package claims, and actions/python-versions
+    # builds it for 24.04 and earlier only. ubuntu-latest moved to 26.04 and the job
+    # stopped at setup-python.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
