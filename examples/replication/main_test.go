@@ -64,6 +64,25 @@ func tapeStep(t *testing.T, v venue, i int) {
 	}
 }
 
+// waitBootstrapped blocks until the follower holds the primary's snapshot, so that
+// commands sent after it reach the follower as records it replays itself.
+func waitBootstrapped(t *testing.T, f *Follower) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := f.Digest(); err == nil {
+			return
+		}
+		if err := f.Err(); err != nil {
+			t.Fatalf("follower failed before its bootstrap: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no bootstrap snapshot within 10s")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func runTape(t *testing.T, v venue, from, to int) {
 	t.Helper()
 	for i := from; i <= to; i++ {
@@ -582,6 +601,12 @@ func TestDrillD8Refuses_AFollowerOnTheWrongShard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The follower must replay the tape, not receive it. Its bootstrap is a snapshot
+	// the primary takes when it answers the hello, and that snapshot carries the
+	// primary's own ids; a tape that finished first rode in on it, the follower
+	// replayed nothing, and the digests matched. That failed CI twice (76e5303,
+	// 3fffc25) and never on an M4.
+	waitBootstrapped(t, f)
 
 	const n = 40
 	runTape(t, p.Runner, 1, n)
