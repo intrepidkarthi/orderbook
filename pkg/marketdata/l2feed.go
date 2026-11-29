@@ -43,6 +43,11 @@ type L2Feed struct {
 	// touched records the levels a batch changed, so a command that moves one level
 	// three times produces one delta with its final quantity rather than three.
 	touched map[levelKey]struct{}
+	// settled holds the orders this batch has announced. An event carries a pointer
+	// to the order, and the batch is composed after the walk, so by the time the feed
+	// reads it the order's status and RemainingQty are net of every trade in the
+	// batch. Its trades must not be applied on top of that a second time.
+	settled map[int64]struct{}
 	out     []L2Delta
 	seq     int64
 }
@@ -81,41 +86,32 @@ func NewL2Feed() *L2Feed {
 		bids:    map[int64]int64{},
 		asks:    map[int64]int64{},
 		touched: map[levelKey]struct{}{},
+		settled: map[int64]struct{}{},
 	}
 }
 
 // OnEvents consumes one batch and accumulates the level changes it caused.
 //
-// It handles exactly the kinds that move a level: Accepted adds an order, Trade
-// reduces both sides of a fill, Canceled removes an order, and Replaced resizes one
-// in place. Triggered, Rejected, Halted and Resumed change no aggregate, and a kind
-// this does not recognise is ignored rather than guessed at.
+// It handles exactly the kinds that move a level. Accepted, Replaced and Canceled set
+// an order's contribution to what the order says now, which is its state after the
+// whole batch; Trade reduces a resting order the batch has not announced, which is a
+// maker. Triggered, Rejected, Halted and Resumed change no aggregate, and a kind this
+// does not recognise is ignored rather than guessed at.
+//
+// Reading the order's final state rather than replaying the batch is what makes this
+// correct. An Accepted is composed after the walk and ahead of its own trades, so
+// applying those trades to its RemainingQty counted them twice: a buy of 120 that took
+// 10 and rested 110 was published as 100. Reported in PR #28.
 func (f *L2Feed) OnEvents(evs []matching.Event) {
 	for i := range evs {
 		e := &evs[i]
 		f.seq = e.Seq
 		switch e.Kind {
-		case matching.EventAccepted:
+		case matching.EventAccepted, matching.EventReplaced, matching.EventCanceled:
 			if e.Order == nil {
 				continue
 			}
-			// An iceberg re-announces the same id when it reloads, so an Accepted for
-			// an order already tracked replaces its contribution rather than adding a
-			// second one.
-			f.forget(e.Order.ID)
-			f.remember(e.Order)
-
-		case matching.EventReplaced:
-			if e.Order == nil {
-				continue
-			}
-			f.resize(e.Order.ID, e.Order.RemainingQty)
-
-		case matching.EventCanceled:
-			if e.Order == nil {
-				continue
-			}
-			f.forget(e.Order.ID)
+			f.settle(e.Order)
 
 		case matching.EventTrade:
 			if e.Trade == nil {
@@ -128,6 +124,7 @@ func (f *L2Feed) OnEvents(evs []matching.Event) {
 			f.fill(e.Trade.SellOrderID, e.Trade.Quantity)
 		}
 	}
+	clear(f.settled)
 	f.flush()
 }
 
@@ -138,9 +135,21 @@ func (f *L2Feed) sideMap(s types.Side) map[int64]int64 {
 	return f.asks
 }
 
+// settle sets an order's contribution to its state now. It replaces any earlier one
+// rather than adding to it, because an order is announced more than once: an iceberg
+// re-announces its id when it reloads, and a maker can be shrunk and then cancelled.
+func (f *L2Feed) settle(o *types.Order) {
+	f.forget(o.ID)
+	f.settled[o.ID] = struct{}{}
+	f.remember(o)
+}
+
+// remember tracks an order that rests now. One that filled on arrival, was cancelled,
+// or is a stop still waiting for its trigger adds nothing to any level. RemainingQty
+// is the displayed slice and never an iceberg's reserve, so it is what is published.
 func (f *L2Feed) remember(o *types.Order) {
-	if o.RemainingQty <= 0 {
-		return // filled on arrival; it never rested, so no level changed
+	if !o.IsActive() || o.RemainingQty <= 0 {
+		return
 	}
 	f.live[o.ID] = liveOrder{side: o.Side, price: o.Price, remaining: o.RemainingQty}
 	f.add(o.Side, o.Price, o.RemainingQty)
@@ -169,7 +178,12 @@ func (f *L2Feed) resize(id, remaining int64) {
 	f.live[id] = lo
 }
 
+// fill reduces a resting order by a trade, unless this batch announced the order, in
+// which case its announced state already includes the trade.
 func (f *L2Feed) fill(id, qty int64) {
+	if _, ok := f.settled[id]; ok {
+		return
+	}
 	lo, ok := f.live[id]
 	if !ok {
 		return

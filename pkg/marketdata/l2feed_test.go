@@ -280,3 +280,134 @@ func TestL2FeedPublishesOnlyAnIcebergsDisplayedSlice(t *testing.T) {
 		t.Fatalf("after a refill the L2 feed publishes %v, want one level of 3", got)
 	}
 }
+
+// TestL2FeedAnOrderThatCrossesAndRests is the defect reported in PR #28, and it
+// stood because no test here sent a limit order through the spread: the random
+// tape kept bids below 100 and asks at 100 and above, and its takers were IOC
+// market orders that never rest.
+//
+// An order's Accepted is composed after the walk, ahead of its trades, and
+// carries a pointer to the order, so by the time the feed reads it RemainingQty is
+// already net of every fill in the batch. Subtracting those fills again published
+// a buy of 120 that took 10 and rested 110 as a level of 100.
+func TestL2FeedAnOrderThatCrossesAndRests(t *testing.T) {
+	e, f := newFeedEngine(t)
+	e.Process(mkOrder(t, "mm", types.SideSell, types.OrderTypeLimit, 100, 10, types.TIFGoodTillCancel))
+
+	e.Process(mkOrder(t, "tk", types.SideBuy, types.OrderTypeLimit, 100, 120, types.TIFGoodTillCancel))
+	assertAgrees(t, f, e, "after a buy of 120 takes 10 and rests")
+	if got := f.Levels(types.SideBuy); len(got) != 1 || got[0].Qty != 110 {
+		t.Fatalf("the feed publishes %v for a resting remainder of 110", got)
+	}
+	if got := f.Levels(types.SideSell); len(got) != 0 {
+		t.Fatalf("the ask it emptied is still published: %v", got)
+	}
+}
+
+// TestL2FeedAgreesUnderACrossingTape is the random tape with the spread taken away:
+// limit prices on both sides share one band, so most orders cross part of the way
+// and rest the remainder, and it adds the commands that put a second announcement
+// of an order into one batch — iceberg refills, stops that fire, self-trade
+// prevention cancelling or shrinking a maker, and Replace. It runs under every
+// self-trade mode and under pro-rata, checking the feed against the engine's book
+// after every command.
+func TestL2FeedAgreesUnderACrossingTape(t *testing.T) {
+	modes := []matching.SelfTradePrevention{
+		matching.STPCancelNewest, matching.STPCancelOldest, matching.STPCancelBoth,
+		matching.STPDecrement, matching.STPAllow,
+	}
+	for _, proRata := range []bool{false, true} {
+		for _, mode := range modes {
+			t.Run(fmt.Sprintf("%s/prorata=%v", mode, proRata), func(t *testing.T) {
+				f := NewL2Feed()
+				cfg := matching.DefaultConfig("X")
+				cfg.EventSink = f
+				cfg.SelfTradePrevention = mode
+				cfg.ProRata = proRata
+				e := matching.NewEngine(cfg)
+				runCrossingTape(t, e, f, rand.New(rand.NewSource(0xC1055)))
+			})
+		}
+	}
+}
+
+func runCrossingTape(t *testing.T, e *matching.Engine, f *L2Feed, rng *rand.Rand) {
+	t.Helper()
+	side := func() types.Side {
+		if rng.Intn(2) == 0 {
+			return types.SideSell
+		}
+		return types.SideBuy
+	}
+	price := func() int64 { return int64(95 + rng.Intn(11)) }
+	user := func() string { return fmt.Sprintf("u%d", rng.Intn(3)) } // few users, so STP fires
+	pick := func() *types.Order {
+		rest := e.RestingOrders()
+		if len(rest) == 0 {
+			return nil
+		}
+		return rest[rng.Intn(len(rest))]
+	}
+	var traded, stops, icebergs int
+	for i := 0; i < 3000; i++ {
+		switch r := rng.Intn(100); {
+		case r < 8:
+			if o := pick(); o != nil {
+				_, _ = e.Cancel(o.ID, o.UserID)
+			}
+		case r < 13:
+			if o := pick(); o != nil && o.RemainingQty > 1 {
+				_, _ = e.Reduce(o.ID, 1+rng.Int63n(o.RemainingQty-1), o.UserID)
+			}
+		case r < 18:
+			if o := pick(); o != nil {
+				_, _ = e.Replace(o.ID, o.UserID, mkOrder(t, o.UserID, o.Side, types.OrderTypeLimit, price(), 1+rng.Int63n(15), types.TIFGoodTillCancel))
+			}
+		case r < 23:
+			ib, err := types.NewIcebergOrder(mkOrder(t, user(), side(), types.OrderTypeLimit, price(), 10+rng.Int63n(30), types.TIFGoodTillCancel), 1+rng.Int63n(4))
+			if err == nil {
+				e.ProcessIceberg(ib)
+				icebergs++
+			}
+		case r < 28:
+			s := side()
+			o := mkOrder(t, user(), s, types.OrderTypeLimit, price(), 1+rng.Int63n(10), types.TIFGoodTillCancel)
+			if st, err := types.NewStopOrder(o, price()); err == nil {
+				e.ProcessStop(st)
+				stops++
+			}
+		case r < 33:
+			e.Process(mkOrder(t, user(), side(), types.OrderTypeMarket, 0, 1+rng.Int63n(20), types.TIFImmediateOrCancel))
+		default:
+			res := e.Process(mkOrder(t, user(), side(), types.OrderTypeLimit, price(), 1+rng.Int63n(15), types.TIFGoodTillCancel))
+			if res != nil {
+				traded += len(res.Trades)
+			}
+		}
+		assertAgrees(t, f, e, fmt.Sprintf("command %d", i))
+	}
+	if traded == 0 || stops == 0 || icebergs == 0 || e.OrderCount() == 0 {
+		t.Fatalf("the tape is not exercising the feed: %d trades, %d stops, %d icebergs, %d resting",
+			traded, stops, icebergs, e.OrderCount())
+	}
+}
+
+// TestL2FeedLeavesAPendingStopOutOfTheDepth is the phantom docs/PINNED-DEFECTS.md §9
+// measured and left for its own slice: a stop is announced ACCEPTED while it waits
+// at PENDING_TRIGGER, and the feed used to publish it as depth from the moment it was
+// submitted. It is not in the book until it fires.
+func TestL2FeedLeavesAPendingStopOutOfTheDepth(t *testing.T) {
+	e, f := newFeedEngine(t)
+	st, err := types.NewStopOrder(mkOrder(t, "a", types.SideSell, types.OrderTypeLimit, 200, 50, types.TIFGoodTillCancel), 200)
+	if err != nil {
+		t.Fatalf("NewStopOrder: %v", err)
+	}
+	e.ProcessStop(st)
+	if e.PendingStopCount() != 1 {
+		t.Fatalf("the stop is not pending (%d pending), so this tests nothing", e.PendingStopCount())
+	}
+	assertAgrees(t, f, e, "after a stop is submitted")
+	if got := f.Levels(types.SideSell); len(got) != 0 {
+		t.Fatalf("a pending stop is published as depth: %v", got)
+	}
+}
