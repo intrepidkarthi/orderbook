@@ -741,6 +741,9 @@ Three entries, in the same commit:
   does not. Defect 2's fix will make the residue of it disappear in this one path,
   which is precisely why it is written down now: the general defect survives, in
   another package, with a stronger case for its own slice.
+  *Fixed since, with the double-counted fills
+  [#28](https://github.com/intrepidkarthi/orderbook/pull/28) reported in the same
+  feed: `TestL2FeedLeavesAPendingStopOutOfTheDepth`, and the changelog's entry.*
 - **It does not fix `pkg/wal`'s log-only iceberg recovery.** Added after the fact, from
   adversarial review: `AppendIceberg` logs an order whose `Quantity` `NewIcebergOrder`
   has already shrunk to the display size, so a recovery with no snapshot rebuilds every

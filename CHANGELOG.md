@@ -7,6 +7,25 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The public depth feed published an order that crossed and rested short by its
+  fills** (`pkg/marketdata.L2Feed`). An order's `ACCEPTED` is composed after the walk
+  and carries a pointer to the order, so its `RemainingQty` was already net of the
+  batch's trades, and the feed subtracted them again: a buy of 120 that took 10 and
+  rested 110 was published as 100, or not at all if its fills were half its size or
+  more. The feed now sets an order's contribution from its state whenever the batch
+  announces it, and applies a trade only to a resting order the batch did not
+  announce. It also leaves out a stop waiting at `PENDING_TRIGGER`, the phantom
+  [`docs/PINNED-DEFECTS.md`](docs/PINNED-DEFECTS.md) §9 measured and left for its own
+  slice. Every earlier feed test kept bids below the asks, so none sent an order
+  through the spread; the new crossing tape checks the feed against the engine's book
+  after every command under all five self-trade modes, FIFO and pro-rata, with
+  icebergs, stops and `Replace`. Reported, with a fix of the same design, by
+  [@Bigg-T](https://github.com/Bigg-T) in
+  [#28](https://github.com/intrepidkarthi/orderbook/pull/28). The engine, its events
+  and `SemanticsVersion` are unchanged.
+
 ## [0.30.0] - 2026-10-31
 
 ### Changed
