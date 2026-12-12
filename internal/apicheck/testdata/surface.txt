@@ -739,6 +739,7 @@ signals.LambdaFit.N int
 signals.LambdaFit.R2 float64
 signals.LeeReadySide(price int64, mid float64, prevPrice int64, prevSide types.Side) types.Side
 signals.LinReg(x, y []float64) (slope, intercept, r2 float64)
+signals.MicroPrice(snap *orderbook.Snapshot) (float64, bool)
 signals.NewCVD() *CVD
 signals.NewOFI() *OFI
 signals.NoDivergence const
