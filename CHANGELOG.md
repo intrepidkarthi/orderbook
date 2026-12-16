@@ -7,6 +7,15 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+### Added
+
+- **`signals.MicroPrice`**, the size-weighted mid at the touch (Stoikov's
+  micro-price), in ticks as a `float64` so a sub-tick position survives. It reports
+  false when there is no two-sided quote. Contributed by
+  [@me-harshil](https://github.com/me-harshil) in
+  [#29](https://github.com/intrepidkarthi/orderbook/pull/29), closing
+  [#2](https://github.com/intrepidkarthi/orderbook/issues/2).
+
 ## [0.30.1] - 2026-12-16
 
 ### Fixed
