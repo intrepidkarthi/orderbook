@@ -33,7 +33,8 @@ func MicroPrice(snap *orderbook.Snapshot) (float64, bool) {
 		return 0, false
 	}
 	// bid + (ask-bid)·bidQty/total is the same quantity as the definition above,
-	// rearranged so the two int64 products cannot overflow before the division.
+	// rearranged so the result is exactly bid when the spread is zero and no
+	// price·size product, which can exceed float64's 2^53, is formed.
 	bidQty := float64(bid.Quantity)
 	total := bidQty + float64(ask.Quantity)
 	return float64(bid.Price) + (float64(ask.Price)-float64(bid.Price))*bidQty/total, true
