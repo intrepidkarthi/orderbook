@@ -42,7 +42,7 @@ so that decision is an informed one, not a warm one.
 | High availability | **Seams proven** — a drilled reference example; topology and consensus deliberately yours |
 | Sustained load / soak at venue scale | **Partial** — a harness, an hour on one book and four hours on three; nothing for a full day |
 | Clearing, settlement, margin, fees | **Absent by design** |
-| Independent review | **None** |
+| Independent review | **None** — no audit; one outside FIFO conformance check runs on tagged releases |
 
 Three of those are the difference between "a correct engine" and "a venue you could
 run": observability, operational readiness, and sustained load testing. The first is
@@ -567,12 +567,27 @@ in [THREAT-MODEL.md](THREAT-MODEL.md).
 Absent: CAT/MiFID reporting formats, clock-synchronisation attestation, formal record
 retention, and anything jurisdiction-specific.
 
-### Independent review — none
+### Independent review — no audit; one outside conformance check
 
 No external security audit, no third-party code review, no client conformance
 certification programme. The most adversarial reviews this code has had are its own:
 several releases were spent auditing earlier releases' claims, and those audits found
 real defects. That is a good habit and it is not the same as someone else looking.
+
+One outside check exists, and it is narrow. [Tracebook](https://github.com/Taz33m/tracebook),
+a matching-engine conformance harness written by someone else, runs its `fifo-limit-v1`
+qualification against tagged releases of this engine in
+[its own CI](https://github.com/Taz33m/tracebook/actions/workflows/intrepid-orderbook.yml?query=branch%3Amain),
+weekly, with an adapter it maintains outside this repository
+([#25](https://github.com/intrepidkarthi/orderbook/issues/25)). The
+[first passing run](https://github.com/Taz33m/tracebook/actions/runs/44071194122)
+(2026-11-17) covered v0.26.0 and v0.29.0: each tag qualified twice from separately
+captured source trees, with byte-identical report bundles. What it is: FIFO price-time
+priority for limit orders, checked by code that shares nothing with this one. What it
+is not: an audit, a certification, or a check of anything outside that profile. Its
+broader FOK profile stops at this engine's rejection of an unfillable fill-or-kill,
+which both sides record as a difference of contract, not a defect. A run's evidence
+artifacts expire after 90 days; the workflow page lists the current ones.
 
 ---
 
