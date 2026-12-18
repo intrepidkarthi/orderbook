@@ -738,3 +738,158 @@ func (d *PingingDetector) Observe(e Event) []Alert {
 	}
 	return nil
 }
+
+// --- Quote fading ---
+
+// QuoteFadingConfig configures the quote-fading detector.
+type QuoteFadingConfig struct {
+	NearTicks    int64   // a print this close to a resting order's price is an approach (ticks)
+	Lookback     uint64  // a cancel this many events or fewer after an approach is a fade
+	Window       uint64  // rolling window per account, by event sequence
+	MinFades     int     // more fades than this in-window trips an alert, provided...
+	MaxFillRatio float64 // ...filled/placed lots stays below this
+}
+
+// QuoteFadingDetector flags an account whose resting orders keep being pulled just
+// as trading reaches their price: size that is displayed until someone might
+// actually trade against it. It is the timing half of what SpoofDetector (large
+// orders) and PingingDetector (tiny ones) catch by size — a fade is about *when*
+// the cancel lands, whatever the order's size.
+//
+// The cancel pattern alone is not the signal. A market maker pulls quotes after
+// prints all day; what separates it from a fader is that its quotes also fill. So
+// the detector keeps, per account over the same window, the lots it placed and the
+// lots of its orders that filled, and stays quiet while that fill ratio is at or
+// above MaxFillRatio. Alert-only.
+type QuoteFadingDetector struct {
+	cfg    QuoteFadingConfig
+	open   openSizes
+	live   map[int64]fadeRec
+	fades  map[string][]uint64
+	placed map[string][]lotRec
+	filled map[string][]lotRec
+}
+
+// fadeRec is one resting order the detector is watching.
+type fadeRec struct {
+	user       string
+	price      int64
+	placedSeq  uint64
+	approached uint64 // seq of the latest print within NearTicks; 0 means none yet
+}
+
+// lotRec is a placement or fill stamped with the sequence it happened at, so the
+// per-account totals can be pruned to the rolling window.
+type lotRec struct {
+	seq uint64
+	qty int64
+}
+
+// NewQuoteFadingDetector builds a quote-fading detector.
+func NewQuoteFadingDetector(cfg QuoteFadingConfig) *QuoteFadingDetector {
+	return &QuoteFadingDetector{
+		cfg:    cfg,
+		open:   newOpenSizes(),
+		live:   make(map[int64]fadeRec),
+		fades:  make(map[string][]uint64),
+		placed: make(map[string][]lotRec),
+		filled: make(map[string][]lotRec),
+	}
+}
+
+// Observe implements Detector.
+func (d *QuoteFadingDetector) Observe(e Event) []Alert {
+	switch e.Kind {
+	case OrderPlaced:
+		d.live[e.OrderID] = fadeRec{user: e.UserID, price: e.Price, placedSeq: e.Seq}
+		d.open.place(e.OrderID, e.Quantity)
+		// Prune on the way in, so an account that never fades cannot grow these
+		// slices for the venue's lifetime: they are windowed totals, not history.
+		d.placed[e.UserID] = append(pruneLots(d.placed[e.UserID], windowCutoff(e.Seq, d.cfg.Window)),
+			lotRec{seq: e.Seq, qty: e.Quantity})
+	case Trade:
+		// Every resting order the print came close to is one the owner now has a
+		// reason to pull. This walks the resting orders rather than indexing them by
+		// price: the detector watches a venue's book, not a hot path, and a price
+		// index would have to be pruned as orders leave for the same work.
+		for id, r := range d.live {
+			if absTicks(e.Price-r.price) <= d.cfg.NearTicks {
+				r.approached = e.Seq
+				d.live[id] = r
+			}
+		}
+		for _, id := range [2]int64{e.MakerOrderID, e.TakerOrderID} {
+			if r, ok := d.live[id]; ok {
+				d.filled[r.user] = append(pruneLots(d.filled[r.user], windowCutoff(e.Seq, d.cfg.Window)),
+					lotRec{seq: e.Seq, qty: e.Quantity})
+			}
+		}
+		// An order that filled is gone from the book; nothing can be faded afterwards.
+		for _, id := range d.open.fill(e) {
+			delete(d.live, id)
+		}
+	case OrderCancelled:
+		d.open.drop(e.OrderID)
+		r, ok := d.live[e.OrderID]
+		if !ok {
+			return nil
+		}
+		delete(d.live, e.OrderID)
+		if r.approached == 0 || e.Seq-r.approached > d.cfg.Lookback {
+			return nil // no print near it, or a cancel long after the print: not a fade
+		}
+		cutoff := windowCutoff(e.Seq, d.cfg.Window)
+		recent := pruneSeqs(d.fades[r.user], cutoff)
+		recent = append(recent, e.Seq)
+		d.fades[r.user] = recent
+		if len(recent) <= d.cfg.MinFades {
+			return nil
+		}
+		ratio := d.fillRatio(r.user)
+		if ratio >= d.cfg.MaxFillRatio {
+			return nil // quotes that keep getting filled are a market maker's, not a fader's
+		}
+		return []Alert{{
+			Kind:   "quote_fading",
+			UserID: r.user,
+			Seq:    e.Seq,
+			Detail: fmt.Sprintf("%d cancels within %d events of a print within %d ticks, while only %.0f%% of placed lots filled (limit %d fades, fill ratio %.2f)",
+				len(recent), d.cfg.Lookback, d.cfg.NearTicks, ratio*100, d.cfg.MinFades, d.cfg.MaxFillRatio),
+		}}
+	}
+	return nil
+}
+
+// fillRatio returns the share of an account's placed lots that filled inside the
+// window. Both totals are already pruned to it as they are appended.
+func (d *QuoteFadingDetector) fillRatio(user string) float64 {
+	var p, f int64
+	for _, r := range d.placed[user] {
+		p += r.qty
+	}
+	for _, r := range d.filled[user] {
+		f += r.qty
+	}
+	if p <= 0 {
+		return 0
+	}
+	return float64(f) / float64(p)
+}
+
+// pruneLots keeps only the records at or after cutoff, reusing the backing array.
+func pruneLots(recs []lotRec, cutoff uint64) []lotRec {
+	kept := recs[:0]
+	for _, r := range recs {
+		if r.seq >= cutoff {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+func absTicks(x int64) int64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
