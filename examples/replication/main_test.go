@@ -175,9 +175,18 @@ func TestDrillD3_PromotionPreservesThePrefix(t *testing.T) {
 		p.Close()
 		t.Fatalf("StartFollower: %v", err)
 	}
+	// The crash may land anywhere in the tape, but not before the follower holds a
+	// prefix to check: a follower with no snapshot has nothing to promote, and one
+	// that applied nothing proves nothing. On a starved CPU (GOMAXPROCS=2 -cpu 1)
+	// the whole tape and the crash finished before the snapshot arrived, and once
+	// that was waited for, before the first record was applied.
+	waitBootstrapped(t, f)
 	const n = 90
 	runTape(t, p.Runner, 1, n)
-	p.Close() // the crash — no waiting for the follower first
+	if err := f.WaitApplied(1, 10*time.Second); err != nil {
+		t.Fatalf("follower applied nothing: %v", err)
+	}
+	p.Close() // the crash — no waiting for the rest of the follower's records
 
 	promoted, err := f.Promote(filepath.Join(dir, "promoted.wal"), filepath.Join(dir, "promoted.snap"))
 	if err != nil {
