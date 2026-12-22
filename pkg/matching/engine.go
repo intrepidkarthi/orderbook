@@ -2530,10 +2530,17 @@ func (e *Engine) CancelAllForUser(userID string) []*types.Order {
 		e.emitCancel(s.Order)
 		out = append(out, s.Order)
 	}
+	// In id order, not map order: ranging over the map emitted these cancels in a
+	// different order on every run (docs/COMMAND-TIME.md defect 4).
+	var trailing []int64
 	for id, ts := range e.trailingStops {
-		if ts.Order.UserID != userID {
-			continue
+		if ts.Order.UserID == userID {
+			trailing = append(trailing, id)
 		}
+	}
+	sort.Slice(trailing, func(i, j int) bool { return trailing[i] < trailing[j] })
+	for _, id := range trailing {
+		ts := e.trailingStops[id]
 		delete(e.trailingStops, id)
 		if err := ts.Order.Cancel(); err != nil {
 			continue

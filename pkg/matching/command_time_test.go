@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"sort"
 	"testing"
 	"time"
 
@@ -50,5 +51,32 @@ func TestRestoredOrdersStillExpire(t *testing.T) {
 	r.ExpireDue()
 	if n := r.OrderCount(); n != 0 {
 		t.Errorf("book holds %d orders after every deadline passed", n)
+	}
+}
+
+// TestCancelAllOrdersTrailingStopsById is COMMAND-TIME defect 4: CancelAllForUser
+// ranged over the trailing-stop map, so the order it cancelled them in, and the order
+// of the events it emitted, changed from run to run.
+func TestCancelAllOrdersTrailingStopsById(t *testing.T) {
+	e := newEngine()
+	seedWithLastPrice(t, e)
+	const n = 32
+	for i := 0; i < n; i++ {
+		if res := e.ProcessTrailingStop(trailingStop(t, "mm", types.SideSell, 1, 5)); res.Status != types.OrderStatusPendingTrigger {
+			t.Fatalf("trailing stop %d: status %q, want PENDING_TRIGGER", i, res.Status)
+		}
+	}
+	out := e.CancelAllForUser("mm")
+	var ids []int64
+	for _, o := range out {
+		if o.Type == types.OrderTypeMarket { // the trailing stops' orders; the seed's are limits
+			ids = append(ids, o.ID)
+		}
+	}
+	if len(ids) != n {
+		t.Fatalf("cancelled %d trailing stops, want %d", len(ids), n)
+	}
+	if !sort.SliceIsSorted(ids, func(i, j int) bool { return ids[i] < ids[j] }) {
+		t.Errorf("trailing stops cancelled out of id order: %v", ids)
 	}
 }

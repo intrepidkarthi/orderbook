@@ -258,3 +258,9 @@ orders with equal deadlines expired in an order that depended on the heap's inse
 history, and a heap rebuilt from a snapshot has a different history from the live one.
 `expiryQueue.Less` now orders equal deadlines by order id. The semantics corpus is
 unchanged by it (`internal/semcheck` passes without an update).
+
+### 9.3 Step 3: trailing stops in id order
+
+`CancelAllForUser` collects the account's trailing-stop ids, sorts them, and cancels
+in that order. `TestCancelAllOrdersTrailingStopsById` passes; the semantics corpus does
+not change.
