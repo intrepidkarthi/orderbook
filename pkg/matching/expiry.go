@@ -43,13 +43,22 @@ type expiryItem struct {
 	orderID  int64
 }
 
-// expiryQueue is a min-heap of deadlines, earliest first.
+// expiryQueue is a min-heap of deadlines, earliest first, and lowest order id first
+// among equal deadlines. The tie-break is not cosmetic: every DAY order shares one
+// deadline, and without it the order they expire in, and the events that announce it,
+// depend on the heap's insertion history, which a heap rebuilt from a snapshot does
+// not share with the live one (docs/COMMAND-TIME.md §4.6).
 type expiryQueue []expiryItem
 
-func (q expiryQueue) Len() int           { return len(q) }
-func (q expiryQueue) Less(i, j int) bool { return q[i].deadline.Before(q[j].deadline) }
-func (q expiryQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
-func (q *expiryQueue) Push(x any)        { *q = append(*q, x.(expiryItem)) }
+func (q expiryQueue) Len() int { return len(q) }
+func (q expiryQueue) Less(i, j int) bool {
+	if !q[i].deadline.Equal(q[j].deadline) {
+		return q[i].deadline.Before(q[j].deadline)
+	}
+	return q[i].orderID < q[j].orderID
+}
+func (q expiryQueue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
+func (q *expiryQueue) Push(x any)   { *q = append(*q, x.(expiryItem)) }
 func (q *expiryQueue) Pop() any {
 	old := *q
 	n := len(old)

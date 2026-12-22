@@ -236,3 +236,25 @@ show it, that is a finding to record here, not a reason to skip the bump.
 
 *Recorded as each step lands: the measured failure of each pinning test, then what
 the fix changed.*
+
+### 9.1 The pinning tests on `main` (`a5d3d66`)
+
+| test | on `main` |
+|---|---|
+| `TestRestoredOrdersStillExpire` | **fails**: the restored engine schedules 0 deadlines, want 2; the GTD order rests an hour past its deadline; 2 orders rest after every deadline |
+| `TestCancelAllOrdersTrailingStopsById` | **fails**: 32 trailing stops cancelled as `[24 16 22 17 13 20 26 …]`, a different order each run |
+| `TestGTDTradeSurvivesReplayAfterItsDeadline` | **fails**: recovered 0 trades, best bid 100 × 4; digests differ |
+| `TestDayDeadlineReplaysFromTheRecord` | **fails**: yesterday's DAY order rests after recovery with tomorrow's deadline |
+| `TestReduceAfterAnUnloggedExpiryReplays` | **passes, for the wrong reason**: replay refuses the GTD order outright (defect 1), so the `Reduce` finds nothing either way. It is expected to fail once step 5 lands and to pass again at step 6. |
+
+Each test lands in the commit that makes it pass, so `main` stays green; the two
+`pkg/wal` tests land with steps 5–7.
+
+### 9.2 Step 2: the heap is rebuilt on restore
+
+`LoadSnapshot` calls `trackExpiry` for every order it re-adds. Building it found one
+more thing: the heap did not break ties. Every DAY order shares one deadline, so
+orders with equal deadlines expired in an order that depended on the heap's insertion
+history, and a heap rebuilt from a snapshot has a different history from the live one.
+`expiryQueue.Less` now orders equal deadlines by order id. The semantics corpus is
+unchanged by it (`internal/semcheck` passes without an update).

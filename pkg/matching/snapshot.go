@@ -224,6 +224,10 @@ func (e *Engine) LoadSnapshot(snap *EngineSnapshot) error {
 			return fmt.Errorf("LoadSnapshot: re-adding order %d: %w", o.ID, err)
 		}
 		restedOrders[c.ID] = c
+		// The deadline heap is not in the snapshot; every deadline it held is on a
+		// resting order, so it is rebuilt from them. Without this a restored GTD or
+		// DAY order rested forever (docs/COMMAND-TIME.md defect 2).
+		e.trackExpiry(c)
 	}
 	restedStops := make(map[int64]*types.StopOrder, len(snap.Stops))
 	for _, s := range snap.Stops {
