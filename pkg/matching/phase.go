@@ -60,6 +60,7 @@ func (e *Engine) restOrder(order *types.Order) error {
 // transition being made. Single-writer: call from the engine's goroutine, or via
 // Runner.SetPhase.
 func (e *Engine) SetPhase(phase EngineState) []types.Trade {
+	e.expireFirst()
 	if e.state == phase {
 		return nil
 	}

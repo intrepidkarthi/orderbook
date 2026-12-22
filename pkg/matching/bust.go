@@ -59,6 +59,7 @@ type BustRecord struct {
 //
 // Call from the single writer, or via Runner.Bust so it is journalled.
 func (e *Engine) Bust(tradeID int64, reason string) error {
+	e.expireFirst()
 	// Validation splits the id rather than comparing it whole, which is what makes
 	// this correct at a multi-symbol venue: a trade id carries the shard that
 	// issued it, so a bust aimed at another symbol's print is refused here instead

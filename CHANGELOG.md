@@ -7,6 +7,35 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+### Changed
+
+- **Every mutating command expires due orders first** (`SemanticsVersion` 4 → 5,
+  [`docs/COMMAND-TIME.md`](docs/COMMAND-TIME.md)). Only `Match` and `Cancel` did, so a
+  `Reduce`, `CancelAll`, conditional order or control command arriving after an
+  order's DAY or GTD deadline, with nothing in between to expire it, acted on an order
+  the next `Match` would have removed. A venue whose orders carry no deadline sees no
+  change.
+- **Breaking for `matching.CommandLog` implementers: every method takes the command's
+  instant first**, and `wal.Entry` carries it as `At`. The Runner reads the clock once
+  per command, before the log, and pins it for the whole command; replay pins the
+  record's. A record written before this has no `At` and replays against the clock as
+  before. It is a parameter rather than an optional interface so that an implementer
+  cannot drop it by omission. `Engine.SetInstant` is new.
+
+### Fixed
+
+- **Replaying a GTD order after its deadline no longer deletes its trades.** The log
+  recorded what each command asked and not when, and replay compared the deadline
+  against the replay clock: a GTD sell that traded, recovered after its deadline, was
+  refused, its trade vanished and the buy that took it rested instead. Records now
+  carry their instant and replay decides at it.
+- **Orders restored from a snapshot expire.** The deadline heap was not in the
+  snapshot and was not rebuilt, so a GTD or DAY order restored from a checkpoint rested
+  until someone cancelled it. It is rebuilt from the restored orders, so existing
+  snapshots restore with their deadlines. Equal deadlines now expire in order-id order.
+- **`CancelAllForUser` cancels trailing stops in id order**, so its events come out the
+  same on every run; it ranged over a map.
+
 ## [0.31.0] - 2026-12-22
 
 ### Added

@@ -87,3 +87,26 @@ func TestGTDTradeSurvivesReplayAfterItsDeadline(t *testing.T) {
 			eng.TakeSnapshot().TradeSeq, bp, bq, live, recovered)
 	}
 }
+
+// TestReduceAfterAnUnloggedExpiryReplays is COMMAND-TIME §4.4. The ticker that expires
+// orders between commands is not journalled. Live, it expires a GTD order and a Reduce
+// on that order then finds nothing. Replayed, the Reduce must find nothing too, which
+// it does only if the Reduce itself expires due orders at its recorded instant.
+func TestReduceAfterAnUnloggedExpiryReplays(t *testing.T) {
+	clk := newStepClock(commandTimeStart)
+	cfg := tapeCfg()
+	cfg.Clock = clk.now
+
+	live, recovered, _ := liveThenRecover(t, cfg, cfg, func(r *matching.Runner) {
+		res := r.Process(commandTimeOrder(t, "mm", types.SideSell, 101, 10, types.TIFGoodTillDate, commandTimeStart.Add(30*time.Minute)))
+		clk.set(commandTimeStart.Add(31 * time.Minute))
+		r.ExpireDue() // the ticker: applied, not journalled
+		clk.add(time.Minute)
+		if _, err := r.Reduce(res.Order.ID, 4, "mm"); err == nil {
+			t.Fatal("live: Reduce found an order the ticker had expired")
+		}
+	})
+	if live != recovered {
+		t.Errorf("a Reduce after an unlogged expiry replayed differently\n  live      %s\n  recovered %s", live, recovered)
+	}
+}

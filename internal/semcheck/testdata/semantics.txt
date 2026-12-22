@@ -1,4 +1,4 @@
-semantics 4
+semantics 5
 # The behaviour fingerprint. See docs/SEMANTICS-VERSION.md §5.
 # scenario/pos kind command | verdict | T[trades] E[events] | state last mark bid ask counters | digest
 
@@ -1146,6 +1146,14 @@ conditional/0091 SUBMIT      t13 B L 103x20 FOK       | REJECTED:FOK_CANNOT_FILL
 conditional/0092 SUBMIT      t14 B L 103x1 GTC        | FILLED                       | T[38:103x1 b68 s65 m65 t68 B seq38] E[ACCEPTED#68/FILLED/1 TRADE#68/103x1] | OPEN last=103 mark=0 bid=101:4 ask=103:7 n=12 oid=68 tid=38 eid=136 | 17c202a28c229b0c  # prints against whichever order kept priority
 conditional/0093 CANCEL      q9 <-89                  | CANCELLED                    | T[] E[CANCELED#65/CANCELLED/1] | OPEN last=103 mark=0 bid=101:4 ask=103:3 n=11 oid=68 tid=38 eid=137 | 0f9527859f97cf35
 conditional/0094 CANCEL      i3 <-90                  | CANCELLED                    | T[] E[CANCELED#66/CANCELLED/0] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=10 oid=68 tid=38 eid=138 | 5eacee360c2a68e2
+conditional/0095 SUBMIT      e5 B L 86x3 GTD          | NEW                          | T[] E[ACCEPTED#69/NEW/0] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=11 oid=69 tid=38 eid=139 | 9a820d8931d8505e
+conditional/0096 HALT                                 | OK                           | T[] E[HALTED#0] | HALTED last=103 mark=0 bid=101:4 ask=106:5 n=11 oid=69 tid=38 eid=140 | e14f973ce283e52a
+conditional/0097 RESUME                               | OK                           | T[] E[RESUMED#0] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=11 oid=69 tid=38 eid=141 | d9f55383d75da53c
+conditional/0098 HALT                                 | OK                           | T[] E[HALTED#0] | HALTED last=103 mark=0 bid=101:4 ask=106:5 n=11 oid=69 tid=38 eid=142 | 2028af7fa7f78c50
+conditional/0099 RESUME                               | OK                           | T[] E[CANCELED#69/ORDER_EXPIRED/CANCELLED/0 RESUMED#0] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=10 oid=69 tid=38 eid=144 | 7a2470643f1796c8
+conditional/0100 HALT                                 | OK                           | T[] E[HALTED#0] | HALTED last=103 mark=0 bid=101:4 ask=106:5 n=10 oid=69 tid=38 eid=145 | bec601cef7edc91b
+conditional/0101 RESUME                               | OK                           | T[] E[RESUMED#0] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=10 oid=69 tid=38 eid=146 | 363af7feea21b6f1
+conditional/0102 REDUCE      e5 <-95 to 1             | REJECTED:ORDER_NOT_FOUND     | T[] E[] | OPEN last=103 mark=0 bid=101:4 ask=106:5 n=10 oid=69 tid=38 eid=146 | 363af7feea21b6f1  # after its deadline, with no match between
 
 == guarded (fifo, stp=CANCEL_NEWEST, maxOrders=100000, shard=0)
 guarded/0000 SUBMIT      g1 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#1/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:5 n=1 oid=1 tid=0 eid=1 | ebca7a3bc8b807e9
@@ -1199,14 +1207,14 @@ stp-iceberg/0014 SUBMIT      w4 B L 100x5 GTC+DECREMENT | NEW                   
 stp-iceberg/0015 CANCEL_ALL  w4                       | CANCELLED n=1                | T[] E[CANCELED#12/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=12 tid=3 eid=35 | 3759950d25a48393
 
 == coverage
-commands: BUST=3 CANCEL=128 CANCEL_ALL=32 CANCEL_ONLY=12 EXPIRE_DUE=1 HALT=19 ICEBERG=17 OCO=2 PEGGED=3 REDUCE=70 REPLACE=59 RESUME=34 SET_MARK=2 SET_PHASE=12 STOP=5 SUBMIT=780 TRAILING=1
-events: ACCEPTED=469 REJECTED=418 TRADE=178 CANCELED=149 TRIGGERED=6 REPLACED=12 HALTED=16 RESUMED=24 CANCEL_ONLY=17 BUSTED=1
-verdicts: BUSTED=1 CANCELLED=103 FILLED=89 NEW=231 OK=80 PARTIALLY_FILLED=8 PENDING_TRIGGER=4 REDUCED=7 REJECTED=657
-rejections: ALREADY_BUSTED=1 DUPLICATE_CLIENT_ORDER_ID=1 FOK_CANNOT_FILL=41 INVALID_EXPIRY=1 INVALID_QUANTITY=2 MARKET_NO_LIQUIDITY=10 NEW_ORDERS_HALTED=178 NOTIONAL_OVERFLOW=1 ORDER_BELOW_MIN_NOTIONAL=2 ORDER_BELOW_MIN_QTY=2 ORDER_EXCEEDS_MAX_NOTIONAL=3 ORDER_EXCEEDS_MAX_QTY=3 ORDER_NOT_FOUND=225 POST_ONLY_WOULD_CROSS=14 PRICE_OUTSIDE_BAND=1 TOO_MANY_ORDERS=1 TRADING_HALTED=170 UNKNOWN_TRADE=1
-orderTypes: LIMIT=454 MARKET=27
-timeInForce: DAY=1 FOK=23 GTC=411 GTD=1 IOC=45
+commands: BUST=3 CANCEL=128 CANCEL_ALL=32 CANCEL_ONLY=12 EXPIRE_DUE=1 HALT=22 ICEBERG=17 OCO=2 PEGGED=3 REDUCE=71 REPLACE=59 RESUME=37 SET_MARK=2 SET_PHASE=12 STOP=5 SUBMIT=781 TRAILING=1
+events: ACCEPTED=470 REJECTED=418 TRADE=178 CANCELED=150 TRIGGERED=6 REPLACED=12 HALTED=19 RESUMED=27 CANCEL_ONLY=17 BUSTED=1
+verdicts: BUSTED=1 CANCELLED=103 FILLED=89 NEW=232 OK=86 PARTIALLY_FILLED=8 PENDING_TRIGGER=4 REDUCED=7 REJECTED=658
+rejections: ALREADY_BUSTED=1 DUPLICATE_CLIENT_ORDER_ID=1 FOK_CANNOT_FILL=41 INVALID_EXPIRY=1 INVALID_QUANTITY=2 MARKET_NO_LIQUIDITY=10 NEW_ORDERS_HALTED=178 NOTIONAL_OVERFLOW=1 ORDER_BELOW_MIN_NOTIONAL=2 ORDER_BELOW_MIN_QTY=2 ORDER_EXCEEDS_MAX_NOTIONAL=3 ORDER_EXCEEDS_MAX_QTY=3 ORDER_NOT_FOUND=226 POST_ONLY_WOULD_CROSS=14 PRICE_OUTSIDE_BAND=1 TOO_MANY_ORDERS=1 TRADING_HALTED=170 UNKNOWN_TRADE=1
+orderTypes: LIMIT=455 MARKET=27
+timeInForce: DAY=1 FOK=23 GTC=411 GTD=2 IOC=45
 stpModes: ALLOW=41 CANCEL_BOTH=45 CANCEL_NEWEST=33 CANCEL_OLDEST=39 DECREMENT=36
-policies: fifo=940 prorata=240
+policies: fifo=948 prorata=240
 trades 162
 auctionTrades 16
 uncrosses 4

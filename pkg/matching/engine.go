@@ -1270,6 +1270,7 @@ func (e *Engine) cascadeStops(dst []types.Trade) []types.Trade {
 // reached the stop it fires immediately; otherwise it rests off-book until a
 // trade reaches the trigger price.
 func (e *Engine) ProcessStop(stop *types.StopOrder) *MatchResult {
+	e.expireFirst()
 	if e.disabled[ClassStop] {
 		return e.rejectDisabled(stop.Order)
 	}
@@ -1304,6 +1305,7 @@ func (e *Engine) submitStopInto(stop *types.StopOrder, dst []types.Trade) ([]typ
 // (plus its offset) and submits it as a limit. It is rejected if the reference
 // price is unavailable or the resolved price is non-positive.
 func (e *Engine) ProcessPegged(p *types.PeggedOrder) *MatchResult {
+	e.expireFirst()
 	if e.disabled[ClassPegged] {
 		return e.rejectDisabled(p.Order)
 	}
@@ -1351,6 +1353,7 @@ func (e *Engine) pegReference(ref types.PegReference) (int64, bool) {
 // current market and either fires immediately or rests, ratcheting as trades
 // move the market (handled in cascadeStops).
 func (e *Engine) ProcessTrailingStop(ts *types.TrailingStop) *MatchResult {
+	e.expireFirst()
 	if e.disabled[ClassTrailing] {
 		return e.rejectDisabled(ts.Order)
 	}
@@ -1398,6 +1401,7 @@ func (e *Engine) checkTrailingStops(marketPrice int64) []*types.TrailingStop {
 // completes first cancels the other (handled in match/cascadeStops via the OCO
 // registry).
 func (e *Engine) ProcessOCO(oco *types.OCOOrder) *MatchResult {
+	e.expireFirst()
 	if e.disabled[ClassOCO] {
 		return e.rejectDisabled(oco.Primary)
 	}
@@ -1472,6 +1476,7 @@ func (e *Engine) dropOCO(oco *types.OCOOrder) {
 // visible in the book; as slices are consumed they refill from the hidden
 // reserve until the total is worked off.
 func (e *Engine) ProcessIceberg(ib *types.IcebergOrder) *MatchResult {
+	e.expireFirst()
 	if e.disabled[ClassIceberg] {
 		return e.rejectDisabled(ib.Order)
 	}
@@ -1758,6 +1763,7 @@ func (e *Engine) outsideBand(price int64) bool {
 
 // Halt suspends trading; every subsequent order is rejected until Resume.
 func (e *Engine) Halt() {
+	e.expireFirst()
 	// Announce the transition, not the call. An operator halting an already-halted
 	// venue should not produce a second Halted, and a consumer counting them would
 	// otherwise see an event that describes nothing.
@@ -1778,6 +1784,7 @@ func (e *Engine) Halt() {
 // liquidity is rejected (ErrNewOrdersHalted). Used to wind a venue down under
 // stress before a full halt or auction reopen.
 func (e *Engine) SetCancelOnly() {
+	e.expireFirst()
 	if e.state == StateCancelOnly {
 		return
 	}
@@ -1790,6 +1797,7 @@ func (e *Engine) SetCancelOnly() {
 
 // Resume returns the engine to normal (Open) trading.
 func (e *Engine) Resume() {
+	e.expireFirst()
 	if e.state == StateOpen {
 		return
 	}
@@ -1814,6 +1822,7 @@ func (e *Engine) State() EngineState { return e.state }
 // unset 0) and clearing the mark (to 0) are always accepted. A negative price is
 // rejected with ErrInvalidPrice.
 func (e *Engine) SetMarkPrice(price int64) error {
+	e.expireFirst()
 	if price < 0 {
 		return types.ErrInvalidPrice
 	}
@@ -2399,6 +2408,7 @@ func (e *Engine) dropReversedTrades(pending []Event, from int) []Event {
 // withdrawal of displayed size, so exempting it would leave the anti-spoofing
 // floor guarding one verb and not the other.
 func (e *Engine) Reduce(orderID int64, newQty int64, userID string) (*types.Order, error) {
+	e.expireFirst()
 	order, exists := e.book.Get(orderID)
 	if !exists {
 		return nil, types.ErrOrderNotFound
@@ -2533,6 +2543,7 @@ func (e *Engine) RestingOrders() []*types.Order {
 // outside the writer races every concurrent submit, which is exactly the moment
 // you are trying to stop.
 func (e *Engine) CancelAllForUser(userID string) []*types.Order {
+	e.expireFirst()
 	var out []*types.Order
 	now := e.instant()
 

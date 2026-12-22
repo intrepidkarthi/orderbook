@@ -146,6 +146,17 @@ func (e *Engine) expireDue() {
 	e.flushPending()
 }
 
+// expireFirst expires due orders at the command's instant. Every mutating entry
+// point runs it first; Match and Cancel already did, and the rest did not, so a Reduce
+// or a CancelAll could act on an order past its deadline that the next Match would
+// have expired. That was a live inconsistency and a replay one: live, cmd/obgw's
+// ticker expires between commands and is not journalled, so a Reduce after it found
+// nothing, while the same Reduce replayed found the order (docs/COMMAND-TIME.md §4.4).
+func (e *Engine) expireFirst() {
+	e.now = e.instant()
+	e.expireDue()
+}
+
 // PendingExpiries reports how many deadlines are scheduled, including entries for
 // orders that have already left the book. Exposed for tests and for an operator
 // wanting to see that the schedule is not growing without bound.

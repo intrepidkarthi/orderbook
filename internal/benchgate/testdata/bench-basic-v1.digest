@@ -1,5 +1,5 @@
 obdigest 1
-semantics 4
+semantics 5
 tape sha256:d375ca3356f7d50d95c21512ab8bca9fe3a276cd28fa585a0361171ee1f67993 file=bench-basic-v1.obt
 terminal resting=3975 trades=21856
 block 1 core=f371b21b07f38e7e037eb1b483251f770ff565b2ad8082100c711315397b0c22 full=fb69d7ce45144b6c49a19d49044eed6faa0172bcf5cedbbee7f7a55fd6522a3f

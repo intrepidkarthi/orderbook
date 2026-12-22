@@ -300,3 +300,29 @@ would overflow it, so each sealed segment is up to one record short of full, and
 assertion had held only because the active segment covered the slack. With records
 ~25 bytes longer it stopped covering it (16,256 bytes against 16,384). The assertion
 now states the guarantee: `MinSegments` segments each within one record of full.
+
+### 9.6 Step 6: expiry first, in the engine, and the version moves
+
+The first cut put the expiry in the Runner's `dispatch` and in `restoreEntry`, the two
+places every journalled command passes through. It passed
+`TestReduceAfterAnUnloggedExpiryReplays` and left `internal/semcheck` green, and that
+was the problem: the corpus drives the `Engine`, not the Runner, so a decision changed
+at the Runner is invisible to the fingerprint, Rule 22 forbids the bump, and a log
+written by this build replayed by an earlier one would decide differently with nothing
+to refuse it. That is the gate's whole job. So the change moved to where the semantics
+live: `expireFirst` at the top of every mutating `Engine` entry point (`Reduce`,
+`CancelAllForUser`, the five conditional kinds, `Halt`, `Resume`, `SetCancelOnly`,
+`SetMarkPrice`, `Bust`, `SetPhase`); `Match` and `Cancel` already did. Replay goes
+through the same entry points, so it needs nothing of its own.
+
+The corpus could not see it either way, because every expiry line in it reaches a
+`Match`. Seven lines were appended to `conditional`: a GTD order, three halt/resume
+pairs, and a `Reduce` on the order. On `SemanticsVersion` 4 the `Reduce` shrinks an
+order past its deadline; on 5 the order expires at the second `Resume` and the `Reduce`
+finds nothing. No existing line moved. Sabotaged with `expireFirst` emptied, the
+fingerprint shows `REDUCED` and `TestReduceAfterAnUnloggedExpiryReplays` fails.
+
+The deadline in that case is tuned to the stepping clock: accepted from 129 ms,
+expiring later as it grows. 132 ms leaves three reads of margin after the `Submit` and
+expires three commands before the `Reduce`. The bench gate's two digests moved with
+the version (`BENCHGATE_UPDATE=1`).

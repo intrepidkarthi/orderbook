@@ -63,6 +63,10 @@ package matching
 //	   iceberg's visible slice cancels the ORDER, so the CANCELED reports the reserve
 //	   it destroys and a DECREMENT works through that reserve instead of stopping at
 //	   the displayed slice
+//	5  every mutating command expires due orders first, not only Match and Cancel,
+//	   so a Reduce, CancelAll, conditional order or control command after an order's
+//	   deadline finds it expired; and a record carries the instant its command was
+//	   decided at, which replay pins (docs/COMMAND-TIME.md)
 //
 // It is an integer and only ever increases, so a refusal can say which direction the
 // mismatch runs and an operator can look up a range in the changelog.
@@ -74,4 +78,4 @@ package matching
 // so the corpus was extended FIRST and the number moved on the strength of the seven
 // lines that appeared. If a change of yours leaves this file green, that is a fact
 // about the corpus and not about your change.
-const SemanticsVersion = 4
+const SemanticsVersion = 5

@@ -439,6 +439,27 @@ func tierTwo() []Cmd {
 	s.add(Cmd{Kind: Cancel, User: "q9", Target: qFirst})
 	s.add(Cmd{Kind: Cancel, User: "i3", Target: ice3})
 
+	// Expiry at the top of every mutating command, docs/COMMAND-TIME.md §4.4. The
+	// expiry lines above all reach a Match, which always expired first; here a GTD
+	// order's deadline passes with only halts and resumes after it, and then a Reduce
+	// names it. Before COMMAND-TIME only Match and Cancel expired first, so the Reduce
+	// shrank an order past its deadline; now the first command after the deadline
+	// expires it and the Reduce finds nothing.
+	//
+	// The deadline is tuned to the stepping clock (one millisecond per read, from the
+	// base Clock() starts at): it must fall after the Submit's read and before the
+	// Reduce's. The three halt/resume pairs widen that window so a change of a read or
+	// two elsewhere does not move it; if it does move, the Submit line shows
+	// INVALID_EXPIRY or the Reduce shows REDUCED, and the value is retuned, not the
+	// assertion dropped.
+	gtd := s.add(Cmd{Kind: Submit, User: "e5", Price: 86, Qty: 3, TIF: types.TIFGoodTillDate,
+		ExpiresIn: 132 * time.Millisecond})
+	for range 3 {
+		s.add(Cmd{Kind: Halt})
+		s.add(Cmd{Kind: Resume})
+	}
+	s.add(Cmd{Kind: Reduce, User: "e5", Target: gtd, NewQty: 1, Note: "after its deadline, with no match between"})
+
 	return s.cmds
 }
 
