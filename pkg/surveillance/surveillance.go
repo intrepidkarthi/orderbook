@@ -760,7 +760,9 @@ type QuoteFadingConfig struct {
 // prints all day; what separates it from a fader is that its quotes also fill. So
 // the detector keeps, per account over the same window, the lots it placed and the
 // lots of its orders that filled, and stays quiet while that fill ratio is at or
-// above MaxFillRatio. Alert-only.
+// above MaxFillRatio. Alert-only. A Trade checks every resting order, so the cost
+// is O(resting orders) per print; that is affordable for a detector that watches
+// a venue rather than sitting on the match path.
 type QuoteFadingDetector struct {
 	cfg    QuoteFadingConfig
 	open   openSizes
@@ -845,7 +847,7 @@ func (d *QuoteFadingDetector) Observe(e Event) []Alert {
 		if len(recent) <= d.cfg.MinFades {
 			return nil
 		}
-		ratio := d.fillRatio(r.user)
+		ratio := d.fillRatio(r.user, e.Seq)
 		if ratio >= d.cfg.MaxFillRatio {
 			return nil // quotes that keep getting filled are a market maker's, not a fader's
 		}
@@ -861,8 +863,14 @@ func (d *QuoteFadingDetector) Observe(e Event) []Alert {
 }
 
 // fillRatio returns the share of an account's placed lots that filled inside the
-// window. Both totals are already pruned to it as they are appended.
-func (d *QuoteFadingDetector) fillRatio(user string) float64 {
+// window ending at now. Both totals are pruned to that window here: an account that
+// stops placing or stops filling would otherwise keep records from before the
+// window, and a single old fill would hold its ratio above MaxFillRatio for the
+// rest of the session.
+func (d *QuoteFadingDetector) fillRatio(user string, now uint64) float64 {
+	cutoff := windowCutoff(now, d.cfg.Window)
+	d.placed[user] = pruneLots(d.placed[user], cutoff)
+	d.filled[user] = pruneLots(d.filled[user], cutoff)
 	var p, f int64
 	for _, r := range d.placed[user] {
 		p += r.qty
