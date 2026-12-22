@@ -252,6 +252,7 @@ matching.(*Engine).RestingOrders() []*types.Order
 matching.(*Engine).Resume()
 matching.(*Engine).SetCancelOnly()
 matching.(*Engine).SetEventSink(s EventSink)
+matching.(*Engine).SetInstant(t time.Time)
 matching.(*Engine).SetMarkPrice(price int64) error
 matching.(*Engine).SetPhase(phase EngineState) []types.Trade
 matching.(*Engine).SetReplaying(v bool)

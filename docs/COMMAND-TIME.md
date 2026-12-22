@@ -264,3 +264,13 @@ unchanged by it (`internal/semcheck` passes without an update).
 `CancelAllForUser` collects the account's trailing-stop ids, sorts them, and cancels
 in that order. `TestCancelAllOrdersTrailingStopsById` passes; the semantics corpus does
 not change.
+
+### 9.4 Step 4: one way to read the clock
+
+Twelve reads of `e.clock()` in `engine.go`, `bust.go` and `phase.go` now go through
+`e.instant()`, which returns the pinned instant if there is one. `Engine.SetInstant` is
+the one addition to the public API. `TestSetInstantPinsEveryClockRead` checks a pinned
+instant decides and stamps; `TestNoClockReadBypassesInstant` counts `e.clock()` reads in
+the package's source and fails on any outside `instant()`. Sabotaged with a direct read
+in `bust.go`, it fails naming the file. A bust's `At` is now UTC, like every other time
+the engine stamps; `Digest()` normalises it away, so no digest moves.

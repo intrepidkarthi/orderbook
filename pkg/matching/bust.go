@@ -73,7 +73,7 @@ func (e *Engine) Bust(tradeID int64, reason string) error {
 	if e.busted == nil {
 		e.busted = make(map[int64]BustRecord)
 	}
-	e.busted[tradeID] = BustRecord{TradeID: tradeID, Reason: reason, At: e.clock()}
+	e.busted[tradeID] = BustRecord{TradeID: tradeID, Reason: reason, At: e.instant()}
 	e.emitBust(tradeID, reason)
 	return nil
 }

@@ -101,7 +101,7 @@ func (e *Engine) SetPhase(phase EngineState) []types.Trade {
 // continuous book uses. A venue that allocated an auction differently from its
 // continuous session would be two venues.
 func (e *Engine) Uncross(dst []types.Trade) []types.Trade {
-	e.now = e.clock().UTC()
+	e.now = e.instant()
 	snap := e.book.Snapshot(1 << 20)
 	bids := make([]auction.Level, 0, len(snap.Bids))
 	for _, l := range snap.Bids {

@@ -377,7 +377,8 @@ type Engine struct {
 	replaying     bool  // replay/bootstrap mode: bypass live-ingress admission controls
 	orderSeq      int64
 	tradeSeq      int64
-	clock         func() time.Time
+	clock         func() time.Time // read only through instant()
+	pinned        time.Time        // the command's instant while one is pinned; see SetInstant
 	disabled      map[OrderClass]bool
 	markPrice     int64 // external mark/index reference for the band (0 => use last trade)
 
@@ -698,7 +699,7 @@ func (e *Engine) nextID(order *types.Order) int64 {
 	// CPU profile. It also meant two events from the same command could carry
 	// different instants, which is a worse story for replay than one instant per
 	// command.
-	e.now = e.clock().UTC()
+	e.now = e.instant()
 	if order.CreatedAt.IsZero() {
 		order.CreatedAt = e.now
 	}
@@ -706,12 +707,32 @@ func (e *Engine) nextID(order *types.Order) int64 {
 	return order.ID
 }
 
+// instant is the time the command in progress is decided at. Every clock read in the
+// engine goes through it. Under a Runner it is pinned for the whole command, and the
+// command's record carries it; replaying the record pins the same instant again, so a
+// decision that compares against the clock comes out as it did live
+// (docs/COMMAND-TIME.md). With nothing pinned it is the configured clock.
+func (e *Engine) instant() time.Time {
+	if !e.pinned.IsZero() {
+		return e.pinned
+	}
+	return e.clock().UTC()
+}
+
+// SetInstant pins the time the engine decides at: until it is cleared with the zero
+// time, every clock read returns t. A Runner pins one instant per command and records
+// it; wal.Restore pins each record's instant before applying it. An embedder driving an
+// Engine directly has no reason to call it.
+//
+// Single-writer: call from the engine's goroutine.
+func (e *Engine) SetInstant(t time.Time) { e.pinned = t.UTC() }
+
 // commandNow returns the timestamp for the command in progress. nextID stamps it
 // on intake; this is the safety net for any path that reaches a fill without one,
 // so a missing stamp is a clock read rather than a zero time.
 func (e *Engine) commandNow() time.Time {
 	if e.now.IsZero() {
-		e.now = e.clock().UTC()
+		e.now = e.instant()
 	}
 	return e.now
 }
@@ -765,7 +786,7 @@ func (e *Engine) Match(order *types.Order, dst []types.Trade) ([]types.Trade, ty
 //
 // Single-writer: call from the engine's goroutine, or use Runner.ExpireDue.
 func (e *Engine) ExpireDue() {
-	e.now = e.clock().UTC()
+	e.now = e.instant()
 	e.expireDue()
 }
 
@@ -956,7 +977,7 @@ func (e *Engine) maybeAutoResume() {
 	if e.pausedUntil.IsZero() || e.state != StateHalted {
 		return
 	}
-	if !e.clock().Before(e.pausedUntil) {
+	if !e.instant().Before(e.pausedUntil) {
 		e.state = StateOpen
 		e.pausedUntil = time.Time{}
 		e.emitStateChange(EventResumed, "")
@@ -1073,7 +1094,7 @@ func (e *Engine) settle(order *types.Order, admitQty int64, submitted bool, dst 
 		// advances BandBreachPause, then auto-resumes.
 		if e.config.BandBreachPause > 0 && !e.replaying {
 			e.state = StateHalted
-			e.pausedUntil = e.clock().Add(e.config.BandBreachPause)
+			e.pausedUntil = e.instant().Add(e.config.BandBreachPause)
 			e.emitStateChange(EventHalted, order.UserID)
 		}
 		return dst, types.OrderStatusRejected, types.ErrPriceOutsideBand
@@ -2396,7 +2417,7 @@ func (e *Engine) Reduce(orderID int64, newQty int64, userID string) (*types.Orde
 	// ErrInvalidQuantity rather than an error that depends on the clock. Bypassed
 	// in replay and for privileged (liquidation) orders, as Cancel is.
 	if e.config.MinRestingTime > 0 && !e.replaying && !order.Privileged {
-		if e.clock().UTC().Sub(order.CreatedAt) < e.config.MinRestingTime {
+		if e.instant().Sub(order.CreatedAt) < e.config.MinRestingTime {
 			return nil, types.ErrCancelTooSoon
 		}
 	}
@@ -2404,7 +2425,7 @@ func (e *Engine) Reduce(orderID int64, newQty int64, userID string) (*types.Orde
 	released := order.Quantity - newQty
 	order.Quantity = newQty
 	order.RemainingQty = newQty - order.FilledQty
-	order.UpdatedAt = e.clock().UTC()
+	order.UpdatedAt = e.instant()
 	// The level's aggregate must lose exactly what the order gave up, or depth
 	// drifts from the sum of its orders.
 	e.book.UpdateOrderQuantity(orderID, released)
@@ -2502,7 +2523,7 @@ func (e *Engine) RestingOrders() []*types.Order {
 // you are trying to stop.
 func (e *Engine) CancelAllForUser(userID string) []*types.Order {
 	var out []*types.Order
-	now := e.clock().UTC()
+	now := e.instant()
 
 	for _, o := range e.book.Orders() {
 		if o.UserID != userID || !o.IsActive() {
@@ -2561,10 +2582,10 @@ func (e *Engine) Cancel(orderID int64, userID string) (*types.Order, error) {
 	// the single most common operation in real order flow — to service a schedule that
 	// is empty on any venue not using DAY or GTD.
 	if len(e.expiries) > 0 {
-		e.now = e.clock().UTC()
+		e.now = e.instant()
 		e.expireDue()
 	}
-	now := e.clock().UTC()
+	now := e.instant()
 
 	if order, exists := e.book.Get(orderID); exists {
 		if order.UserID != userID {
