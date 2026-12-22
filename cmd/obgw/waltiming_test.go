@@ -67,22 +67,22 @@ func commandLogCalls(t *testing.T, l matching.CommandLog) map[string]func() (int
 		t.Fatalf("NewTrailingStop: %v", err)
 	}
 	return map[string]func() (int64, error){
-		"AppendSubmit":     func() (int64, error) { return l.AppendSubmit(order()) },
-		"AppendCancel":     func() (int64, error) { return l.AppendCancel(1, "alice") },
-		"AppendReduce":     func() (int64, error) { return l.AppendReduce(1, 2, "alice") },
-		"AppendReplace":    func() (int64, error) { return l.AppendReplace(1, "alice", order()) },
-		"AppendCancelAll":  func() (int64, error) { return l.AppendCancelAll("alice") },
-		"AppendStop":       func() (int64, error) { return l.AppendStop(stop) },
-		"AppendOCO":        func() (int64, error) { return l.AppendOCO(oco) },
-		"AppendIceberg":    func() (int64, error) { return l.AppendIceberg(ib) },
-		"AppendPegged":     func() (int64, error) { return l.AppendPegged(peg) },
-		"AppendTrailing":   func() (int64, error) { return l.AppendTrailing(trail) },
-		"AppendHalt":       l.AppendHalt,
-		"AppendResume":     l.AppendResume,
-		"AppendCancelOnly": l.AppendCancelOnly,
-		"AppendSetMark":    func() (int64, error) { return l.AppendSetMark(100) },
-		"AppendBust":       func() (int64, error) { return l.AppendBust(1, "erroneous order entry") },
-		"AppendSetPhase":   func() (int64, error) { return l.AppendSetPhase(matching.StatePreOpen) },
+		"AppendSubmit":     func() (int64, error) { return l.AppendSubmit(time.Time{}, order()) },
+		"AppendCancel":     func() (int64, error) { return l.AppendCancel(time.Time{}, 1, "alice") },
+		"AppendReduce":     func() (int64, error) { return l.AppendReduce(time.Time{}, 1, 2, "alice") },
+		"AppendReplace":    func() (int64, error) { return l.AppendReplace(time.Time{}, 1, "alice", order()) },
+		"AppendCancelAll":  func() (int64, error) { return l.AppendCancelAll(time.Time{}, "alice") },
+		"AppendStop":       func() (int64, error) { return l.AppendStop(time.Time{}, stop) },
+		"AppendOCO":        func() (int64, error) { return l.AppendOCO(time.Time{}, oco) },
+		"AppendIceberg":    func() (int64, error) { return l.AppendIceberg(time.Time{}, ib) },
+		"AppendPegged":     func() (int64, error) { return l.AppendPegged(time.Time{}, peg) },
+		"AppendTrailing":   func() (int64, error) { return l.AppendTrailing(time.Time{}, trail) },
+		"AppendHalt":       func() (int64, error) { return l.AppendHalt(time.Time{}) },
+		"AppendResume":     func() (int64, error) { return l.AppendResume(time.Time{}) },
+		"AppendCancelOnly": func() (int64, error) { return l.AppendCancelOnly(time.Time{}) },
+		"AppendSetMark":    func() (int64, error) { return l.AppendSetMark(time.Time{}, 100) },
+		"AppendBust":       func() (int64, error) { return l.AppendBust(time.Time{}, 1, "erroneous order entry") },
+		"AppendSetPhase":   func() (int64, error) { return l.AppendSetPhase(time.Time{}, matching.StatePreOpen) },
 	}
 }
 
@@ -362,14 +362,14 @@ func TestAppendTimingAllocatesNothing(t *testing.T) {
 	bare := open()
 	o := order()
 	plain := allocsPerCall(2000, func() {
-		if _, err := bare.AppendSubmit(o); err != nil {
+		if _, err := bare.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 	})
 
 	timed := &timedLog{inner: open(), hist: hist}
 	metered := allocsPerCall(2000, func() {
-		if _, err := timed.AppendSubmit(o); err != nil {
+		if _, err := timed.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 	})
@@ -422,7 +422,7 @@ func BenchmarkAppendWithoutTiming(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			b.Fatalf("AppendSubmit: %v", err)
 		}
 	}
@@ -443,7 +443,7 @@ func BenchmarkAppendWithTiming(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := timed.AppendSubmit(o); err != nil {
+		if _, err := timed.AppendSubmit(time.Time{}, o); err != nil {
 			b.Fatalf("AppendSubmit: %v", err)
 		}
 	}

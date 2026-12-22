@@ -402,43 +402,64 @@ type countingLog struct {
 
 func (l *countingLog) next() (int64, error) { l.seq++; return l.seq, nil }
 
-func (l *countingLog) AppendSubmit(*types.Order) (int64, error) { l.submits++; return l.next() }
+func (l *countingLog) AppendSubmit(time.Time, *types.Order) (int64, error) {
+	l.submits++
+	return l.next()
+}
 
-func (l *countingLog) AppendCancel(int64, string) (int64, error) { l.cancels++; return l.next() }
+func (l *countingLog) AppendCancel(time.Time, int64, string) (int64, error) {
+	l.cancels++
+	return l.next()
+}
 
-func (l *countingLog) AppendReduce(int64, int64, string) (int64, error) { l.reduces++; return l.next() }
+func (l *countingLog) AppendReduce(time.Time, int64, int64, string) (int64, error) {
+	l.reduces++
+	return l.next()
+}
 
-func (l *countingLog) AppendCancelAll(string) (int64, error) { l.cancelAlls++; return l.next() }
+func (l *countingLog) AppendCancelAll(time.Time, string) (int64, error) {
+	l.cancelAlls++
+	return l.next()
+}
 
-func (l *countingLog) AppendReplace(int64, string, *types.Order) (int64, error) {
+func (l *countingLog) AppendReplace(time.Time, int64, string, *types.Order) (int64, error) {
 	l.replaces++
 	return l.next()
 }
 
-func (l *countingLog) AppendStop(*types.StopOrder) (int64, error) { l.stops++; return l.next() }
+func (l *countingLog) AppendStop(time.Time, *types.StopOrder) (int64, error) {
+	l.stops++
+	return l.next()
+}
 
-func (l *countingLog) AppendOCO(*types.OCOOrder) (int64, error) { l.ocos++; return l.next() }
+func (l *countingLog) AppendOCO(time.Time, *types.OCOOrder) (int64, error) { l.ocos++; return l.next() }
 
-func (l *countingLog) AppendIceberg(*types.IcebergOrder) (int64, error) {
+func (l *countingLog) AppendIceberg(time.Time, *types.IcebergOrder) (int64, error) {
 	l.icebergs++
 	return l.next()
 }
 
-func (l *countingLog) AppendPegged(*types.PeggedOrder) (int64, error) { l.peggeds++; return l.next() }
+func (l *countingLog) AppendPegged(time.Time, *types.PeggedOrder) (int64, error) {
+	l.peggeds++
+	return l.next()
+}
 
-func (l *countingLog) AppendTrailing(*types.TrailingStop) (int64, error) {
+func (l *countingLog) AppendTrailing(time.Time, *types.TrailingStop) (int64, error) {
 	l.trailings++
 	return l.next()
 }
 
-func (l *countingLog) AppendHalt() (int64, error)         { l.controls++; return l.next() }
-func (l *countingLog) AppendResume() (int64, error)       { l.controls++; return l.next() }
-func (l *countingLog) AppendCancelOnly() (int64, error)   { l.controls++; return l.next() }
-func (l *countingLog) AppendSetMark(int64) (int64, error) { l.controls++; return l.next() }
+func (l *countingLog) AppendHalt(at time.Time) (int64, error)        { l.controls++; return l.next() }
+func (l *countingLog) AppendResume(at time.Time) (int64, error)      { l.controls++; return l.next() }
+func (l *countingLog) AppendCancelOnly(at time.Time) (int64, error)  { l.controls++; return l.next() }
+func (l *countingLog) AppendSetMark(time.Time, int64) (int64, error) { l.controls++; return l.next() }
 
-func (l *countingLog) AppendBust(int64, string) (int64, error) { l.busts++; return l.next() }
+func (l *countingLog) AppendBust(time.Time, int64, string) (int64, error) { l.busts++; return l.next() }
 
-func (l *countingLog) AppendSetPhase(EngineState) (int64, error) { l.phases++; return l.next() }
+func (l *countingLog) AppendSetPhase(time.Time, EngineState) (int64, error) {
+	l.phases++
+	return l.next()
+}
 
 // TestReplaceHonoursMinRestingTime — a replace cancels displayed size, so the
 // anti-spoofing floor must apply to it too. A verb that escaped it would leave the

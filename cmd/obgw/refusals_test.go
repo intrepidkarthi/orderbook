@@ -117,25 +117,43 @@ func (l *wedgeableLog) block() {
 	}
 }
 
-func (l *wedgeableLog) AppendSubmit(*types.Order) (int64, error)          { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendCancel(int64, string) (int64, error)         { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendReduce(int64, int64, string) (int64, error)  { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendCancelAll(string) (int64, error)             { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendStop(*types.StopOrder) (int64, error)        { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendOCO(*types.OCOOrder) (int64, error)          { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendIceberg(*types.IcebergOrder) (int64, error)  { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendPegged(*types.PeggedOrder) (int64, error)    { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendTrailing(*types.TrailingStop) (int64, error) { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendHalt() (int64, error)                        { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendResume() (int64, error)                      { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendCancelOnly() (int64, error)                  { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendSetMark(int64) (int64, error)                { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendBust(int64, string) (int64, error)           { l.block(); return 0, nil }
-func (l *wedgeableLog) AppendReplace(int64, string, *types.Order) (int64, error) {
+func (l *wedgeableLog) AppendSubmit(time.Time, *types.Order) (int64, error) { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendCancel(time.Time, int64, string) (int64, error) {
 	l.block()
 	return 0, nil
 }
-func (l *wedgeableLog) AppendSetPhase(matching.EngineState) (int64, error) {
+func (l *wedgeableLog) AppendReduce(time.Time, int64, int64, string) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendCancelAll(time.Time, string) (int64, error) { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendStop(time.Time, *types.StopOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendOCO(time.Time, *types.OCOOrder) (int64, error) { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendIceberg(time.Time, *types.IcebergOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendPegged(time.Time, *types.PeggedOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendTrailing(time.Time, *types.TrailingStop) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendHalt(at time.Time) (int64, error)             { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendResume(at time.Time) (int64, error)           { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendCancelOnly(at time.Time) (int64, error)       { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendSetMark(time.Time, int64) (int64, error)      { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendBust(time.Time, int64, string) (int64, error) { l.block(); return 0, nil }
+func (l *wedgeableLog) AppendReplace(time.Time, int64, string, *types.Order) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *wedgeableLog) AppendSetPhase(time.Time, matching.EngineState) (int64, error) {
 	l.block()
 	return 0, nil
 }

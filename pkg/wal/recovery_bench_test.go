@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -41,7 +42,7 @@ func buildLog(b *testing.B, dir string, n int) string {
 		if err != nil {
 			b.Fatalf("NewOrder: %v", err)
 		}
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			b.Fatalf("AppendSubmit: %v", err)
 		}
 	}

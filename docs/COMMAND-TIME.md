@@ -274,3 +274,29 @@ instant decides and stamps; `TestNoClockReadBypassesInstant` counts `e.clock()` 
 the package's source and fails on any outside `instant()`. Sabotaged with a direct read
 in `bust.go`, it fails naming the file. A bust's `At` is now UTC, like every other time
 the engine stamps; `Digest()` normalises it away, so no digest moves.
+
+### 9.5 Step 5: the instant in the record
+
+Every `CommandLog` method takes the command's instant first; `wal.Entry` carries it as
+`At`, Unix nanoseconds, omitted when zero; the Runner reads the clock once per command
+with `pinNow`, before the log, and unpins after; `restoreEntry` pins a record's `At`
+before applying it. `commandNow` returns the pinned instant when there is one, so a
+stale cached `e.now` from an earlier command cannot stand in for it.
+
+`TestGTDTradeSurvivesReplayAfterItsDeadline` passes: the recovered engine holds the
+trade and the live digest. As §9.1 predicted, `TestReduceAfterAnUnloggedExpiryReplays`
+now fails, because replay accepts the GTD order and nothing expires it before the
+`Reduce`; step 6 is its fix.
+
+The `CommandLog` break reached nine implementers (`wal.Writer`, `cmd/obgw`'s
+`syncingLog` and `timedLog`, six test logs) and about 125 call sites; the wrappers
+forward the instant, and direct calls in tests pass the zero time, which writes a
+record that replays against the clock as before. The semantics corpus does not
+change: no live decision moved.
+
+One test moved. `TestTheByteBudgetIsFlooredByMinSegments` asserted the retained bytes
+exceed `MinSegments × MaxSegmentBytes`. A segment is sealed *before* the record that
+would overflow it, so each sealed segment is up to one record short of full, and the
+assertion had held only because the active segment covered the slack. With records
+~25 bytes longer it stopped covering it (16,256 bytes against 16,384). The assertion
+now states the guarantee: `MinSegments` segments each within one record of full.

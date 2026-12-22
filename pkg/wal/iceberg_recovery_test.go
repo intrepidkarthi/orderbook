@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -40,7 +41,7 @@ func TestIcebergRecoveredFromTheLogAloneKeepsItsReserve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewIcebergOrder: %v", err)
 	}
-	if _, err := w.AppendIceberg(ib); err != nil {
+	if _, err := w.AppendIceberg(time.Time{}, ib); err != nil {
 		t.Fatalf("AppendIceberg: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -124,7 +125,7 @@ func TestALostReserveInventsTradesAndFlipsTheBook(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewIcebergOrder: %v", err)
 	}
-	if _, err := w.AppendIceberg(ib); err != nil {
+	if _, err := w.AppendIceberg(time.Time{}, ib); err != nil {
 		t.Fatalf("AppendIceberg: %v", err)
 	}
 	live.ProcessIceberg(ib)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -39,7 +40,7 @@ func writeLog(t *testing.T, path string, n int) {
 		if err != nil {
 			t.Fatalf("NewOrder: %v", err)
 		}
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 	}
@@ -260,7 +261,7 @@ func TestLegacyLogStillRecovers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrder: %v", err)
 	}
-	if _, err := w.AppendSubmit(o); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/types"
 	"github.com/intrepidkarthi/orderbook/pkg/wal"
@@ -46,7 +47,7 @@ func TestSyncEveryCommandIsDurableBeforeApply(t *testing.T) {
 		}
 		defer w.Close()
 
-		if _, err := w.AppendSubmit(order(t)); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, order(t)); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 		if n := onDisk(t, path); n != 0 {
@@ -63,7 +64,7 @@ func TestSyncEveryCommandIsDurableBeforeApply(t *testing.T) {
 		defer w.Close()
 
 		sl := &syncingLog{w: w}
-		if _, err := sl.AppendSubmit(order(t)); err != nil {
+		if _, err := sl.AppendSubmit(time.Time{}, order(t)); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 		if n := onDisk(t, path); n != 1 {
@@ -111,16 +112,16 @@ func TestSyncEveryCommandIsDurableBeforeApply(t *testing.T) {
 			name string
 			fn   func() (int64, error)
 		}{
-			{"submit", func() (int64, error) { return sl.AppendSubmit(order(t)) }},
-			{"cancel", func() (int64, error) { return sl.AppendCancel(1, "alice") }},
-			{"reduce", func() (int64, error) { return sl.AppendReduce(1, 2, "alice") }},
-			{"replace", func() (int64, error) { return sl.AppendReplace(1, "alice", order(t)) }},
-			{"cancelAll", func() (int64, error) { return sl.AppendCancelAll("alice") }},
-			{"stop", func() (int64, error) { return sl.AppendStop(stop) }},
-			{"oco", func() (int64, error) { return sl.AppendOCO(oco) }},
-			{"iceberg", func() (int64, error) { return sl.AppendIceberg(ib) }},
-			{"pegged", func() (int64, error) { return sl.AppendPegged(peg) }},
-			{"trailing", func() (int64, error) { return sl.AppendTrailing(trail) }},
+			{"submit", func() (int64, error) { return sl.AppendSubmit(time.Time{}, order(t)) }},
+			{"cancel", func() (int64, error) { return sl.AppendCancel(time.Time{}, 1, "alice") }},
+			{"reduce", func() (int64, error) { return sl.AppendReduce(time.Time{}, 1, 2, "alice") }},
+			{"replace", func() (int64, error) { return sl.AppendReplace(time.Time{}, 1, "alice", order(t)) }},
+			{"cancelAll", func() (int64, error) { return sl.AppendCancelAll(time.Time{}, "alice") }},
+			{"stop", func() (int64, error) { return sl.AppendStop(time.Time{}, stop) }},
+			{"oco", func() (int64, error) { return sl.AppendOCO(time.Time{}, oco) }},
+			{"iceberg", func() (int64, error) { return sl.AppendIceberg(time.Time{}, ib) }},
+			{"pegged", func() (int64, error) { return sl.AppendPegged(time.Time{}, peg) }},
+			{"trailing", func() (int64, error) { return sl.AppendTrailing(time.Time{}, trail) }},
 		}
 		for i, a := range appends {
 			if _, err := a.fn(); err != nil {

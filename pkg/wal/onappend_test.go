@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/types"
 )
@@ -33,13 +34,13 @@ func TestOnAppendSeesTheFileStream(t *testing.T) {
 		seqs = append(seqs, seq)
 	})
 
-	if _, err := w.AppendSubmit(newOrder(t, "alice", types.SideBuy, 100, 5)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, newOrder(t, "alice", types.SideBuy, 100, 5)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
-	if _, err := w.AppendCancel(1, "alice"); err != nil {
+	if _, err := w.AppendCancel(time.Time{}, 1, "alice"); err != nil {
 		t.Fatalf("AppendCancel: %v", err)
 	}
-	if _, err := w.AppendReduce(2, 3, "bob"); err != nil {
+	if _, err := w.AppendReduce(time.Time{}, 2, 3, "bob"); err != nil {
 		t.Fatalf("AppendReduce: %v", err)
 	}
 
@@ -92,7 +93,7 @@ func TestOnAppendIsNotCalledForARefusedAppend(t *testing.T) {
 	// into a legal record; the append is refused.
 	huge := newOrder(t, "alice", types.SideBuy, 100, 5)
 	huge.UserID = string(make([]byte, MaxRecordBytes+1))
-	if _, err := w.AppendSubmit(huge); err == nil {
+	if _, err := w.AppendSubmit(time.Time{}, huge); err == nil {
 		t.Fatal("test premise broken: an oversized record was accepted")
 	}
 	if calls != 0 {
@@ -110,16 +111,16 @@ func TestOnAppendNilClearsAndDefaultIsSilent(t *testing.T) {
 	}
 	defer w.Close()
 
-	if _, err := w.AppendCancel(1, "alice"); err != nil {
+	if _, err := w.AppendCancel(time.Time{}, 1, "alice"); err != nil {
 		t.Fatalf("append with no hook: %v", err)
 	}
 	calls := 0
 	w.SetOnAppend(func(int64, []byte) { calls++ })
-	if _, err := w.AppendCancel(2, "alice"); err != nil {
+	if _, err := w.AppendCancel(time.Time{}, 2, "alice"); err != nil {
 		t.Fatalf("append with hook: %v", err)
 	}
 	w.SetOnAppend(nil)
-	if _, err := w.AppendCancel(3, "alice"); err != nil {
+	if _, err := w.AppendCancel(time.Time{}, 3, "alice"); err != nil {
 		t.Fatalf("append after clear: %v", err)
 	}
 	if calls != 1 {

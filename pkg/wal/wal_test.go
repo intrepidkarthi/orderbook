@@ -43,7 +43,7 @@ func TestWAL_FullReplayRecovery(t *testing.T) {
 	// Write-ahead: log then apply.
 	submit := func(user string, side types.Side, price, qty int64) *types.Order {
 		o := newOrder(t, user, side, price, qty)
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 		_ = w.Sync()
@@ -51,7 +51,7 @@ func TestWAL_FullReplayRecovery(t *testing.T) {
 		return o
 	}
 	cancel := func(id int64, user string) {
-		_, _ = w.AppendCancel(id, user)
+		_, _ = w.AppendCancel(time.Time{}, id, user)
 		_ = w.Sync()
 		_, _ = live.Cancel(id, user)
 	}
@@ -97,7 +97,7 @@ func TestWAL_SnapshotThenTail(t *testing.T) {
 	w, _ := Open(walPath)
 	tail := func(side types.Side, price, qty int64) {
 		o := newOrder(t, "x", side, price, qty)
-		_, _ = w.AppendSubmit(o)
+		_, _ = w.AppendSubmit(time.Time{}, o)
 		_ = w.Sync()
 		live.Process(o)
 	}
@@ -146,11 +146,11 @@ func TestWAL_ReplayBypassesAdmissionControls(t *testing.T) {
 
 	// Two resting asks placed at t=0, logged write-ahead.
 	a1 := newOrder(t, "mm", types.SideSell, 100, 5)
-	_, _ = w.AppendSubmit(a1)
+	_, _ = w.AppendSubmit(time.Time{}, a1)
 	_ = w.Sync()
 	live.Process(a1)
 	a2 := newOrder(t, "mm", types.SideSell, 101, 5)
-	_, _ = w.AppendSubmit(a2)
+	_, _ = w.AppendSubmit(time.Time{}, a2)
 	_ = w.Sync()
 	live.Process(a2)
 
@@ -160,7 +160,7 @@ func TestWAL_ReplayBypassesAdmissionControls(t *testing.T) {
 	if _, err := live.Cancel(a2.ID, "mm"); err != nil {
 		t.Fatalf("live cancel after min-rest should succeed: %v", err)
 	}
-	_, _ = w.AppendCancel(a2.ID, "mm")
+	_, _ = w.AppendCancel(time.Time{}, a2.ID, "mm")
 	_ = w.Sync()
 	_ = w.Close()
 
@@ -187,8 +187,8 @@ func TestWAL_ReplayBypassesAdmissionControls(t *testing.T) {
 func TestWAL_TornTail(t *testing.T) {
 	walPath := filepath.Join(t.TempDir(), "wal.log")
 	w, _ := Open(walPath)
-	_, _ = w.AppendSubmit(newOrder(t, "a", types.SideBuy, 100, 1))
-	_, _ = w.AppendSubmit(newOrder(t, "b", types.SideSell, 101, 1))
+	_, _ = w.AppendSubmit(time.Time{}, newOrder(t, "a", types.SideBuy, 100, 1))
+	_, _ = w.AppendSubmit(time.Time{}, newOrder(t, "b", types.SideSell, 101, 1))
 	_ = w.Close()
 
 	// Simulate a torn write: a length header claiming more bytes than follow.

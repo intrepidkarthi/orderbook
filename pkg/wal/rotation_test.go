@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -420,7 +421,7 @@ func placeThrough(t *testing.T, w *Writer, from, to int) string {
 		if err != nil {
 			t.Fatalf("NewOrder: %v", err)
 		}
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit %d: %v", i, err)
 		}
 	}
@@ -448,7 +449,7 @@ func placeUntilError(t *testing.T, w *Writer, from, to int) {
 		if err != nil {
 			t.Fatalf("NewOrder: %v", err)
 		}
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			return
 		}
 	}
@@ -495,7 +496,7 @@ func TestATornTailSealsItsSegment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewOrder: %v", err)
 			}
-			if _, err := w.AppendSubmit(o); err != nil {
+			if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 				t.Fatalf("AppendSubmit: %v", err)
 			}
 			if err := w.Close(); err != nil {
@@ -571,7 +572,7 @@ func TestTornTailInAnEmptySegmentIsSealed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOrder: %v", err)
 	}
-	seq, err := w2.AppendSubmit(o)
+	seq, err := w2.AppendSubmit(time.Time{}, o)
 	if err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
@@ -614,7 +615,7 @@ func TestTheStemBecomesSegmentOneOnTheFirstRotation(t *testing.T) {
 	// set. It carries a segment header declaring base 1 and this build's matching
 	// semantics — a log that says nothing about which matcher wrote it is what
 	// docs/SEMANTICS-VERSION.md exists to end — and it is still the whole log.
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Sync(); err != nil {
@@ -871,7 +872,7 @@ func TestRotatingAV1LogKeepsTheWholeSetReadable(t *testing.T) {
 		t.Fatal("the sealed-past segment is not checksummed; sealing is what gets checksums onto an old file")
 	}
 	for i := pre + 1; i <= total; i++ {
-		if _, err := w.AppendSubmit(mustOrder(t, "u", int64(1000+i%50), 1)); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", int64(1000+i%50), 1)); err != nil {
 			t.Fatalf("AppendSubmit %d: %v", i, err)
 		}
 	}
@@ -954,7 +955,7 @@ func TestOpenWritesTheMagicIntoAnExistingEmptyFile(t *testing.T) {
 	if !w.Checksummed() {
 		t.Error("an empty file is not a v1 log — records written into it must carry CRCs")
 	}
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -979,7 +980,7 @@ func TestOpenWritesTheMagicIntoAnExistingEmptyFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second Open: %v", err)
 	}
-	seq, err := w2.AppendSubmit(mustOrder(t, "u", 1001, 1))
+	seq, err := w2.AppendSubmit(time.Time{}, mustOrder(t, "u", 1001, 1))
 	if err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
@@ -1065,7 +1066,7 @@ func TestOpenHealsASetWhoseStemIsMissing(t *testing.T) {
 	if len(after) != want {
 		t.Errorf("the set holds %d records after the repair, want %d", len(after), want)
 	}
-	seq, err := w2.AppendSubmit(mustOrder(t, "u", 1000, 1))
+	seq, err := w2.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1))
 	if err != nil {
 		t.Fatalf("AppendSubmit after the repair: %v", err)
 	}

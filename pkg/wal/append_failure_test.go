@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestAppendLatchesAWriteFailure: a buffered write only fails when the flush inside
@@ -21,7 +22,7 @@ func TestAppendLatchesAWriteFailure(t *testing.T) {
 	}
 	defer w.Close()
 
-	if _, err := w.AppendHalt(); err != nil {
+	if _, err := w.AppendHalt(time.Time{}); err != nil {
 		t.Fatalf("first append: %v", err)
 	}
 
@@ -37,7 +38,7 @@ func TestAppendLatchesAWriteFailure(t *testing.T) {
 	good := w.Seq()
 	var appendErr error
 	for i := 0; i < 4000 && appendErr == nil; i++ {
-		if _, appendErr = w.AppendCancel(int64(i), "u"); appendErr == nil {
+		if _, appendErr = w.AppendCancel(time.Time{}, int64(i), "u"); appendErr == nil {
 			good = w.Seq()
 		}
 	}
@@ -58,7 +59,7 @@ func TestAppendLatchesAWriteFailure(t *testing.T) {
 	if !errors.Is(latched, os.ErrClosed) {
 		t.Errorf("latched error does not wrap the cause: %v", latched)
 	}
-	if _, err := w.AppendHalt(); !errors.Is(err, latched) {
+	if _, err := w.AppendHalt(time.Time{}); !errors.Is(err, latched) {
 		t.Errorf("a later append returned %v, want the latched %v", err, latched)
 	}
 	if got := w.Seq(); got != good {

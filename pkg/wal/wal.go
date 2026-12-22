@@ -78,6 +78,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -138,8 +139,13 @@ const (
 // engine order id in either case, and giving the reduce its own field would only
 // invite the two drifting apart.
 type Entry struct {
-	Seq      int64        `json:"seq"`
-	Kind     EntryKind    `json:"kind"`
+	Seq  int64     `json:"seq"`
+	Kind EntryKind `json:"kind"`
+	// At is the instant the command was decided at, in Unix nanoseconds UTC. Replay
+	// pins it, so a decision that compares against the clock comes out as it did live
+	// (docs/COMMAND-TIME.md). Zero in a record written before COMMAND-TIME, which
+	// replays against the clock as it always did.
+	At       int64        `json:"at,omitempty"`
 	Order    *types.Order `json:"order,omitempty"`
 	CancelID int64        `json:"cancel_id,omitempty"`
 	UserID   string       `json:"user_id,omitempty"`
@@ -1153,13 +1159,13 @@ func writeMarker(stem string) error {
 
 // AppendSubmit logs a Process(order). Call before submitting so the record
 // captures the order as-submitted.
-func (w *Writer) AppendSubmit(o *types.Order) (int64, error) {
-	return w.append(Entry{Kind: KindSubmit, Order: o})
+func (w *Writer) AppendSubmit(at time.Time, o *types.Order) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindSubmit, Order: o})
 }
 
 // AppendCancel logs a Cancel(id, user).
-func (w *Writer) AppendCancel(orderID int64, userID string) (int64, error) {
-	return w.append(Entry{Kind: KindCancel, CancelID: orderID, UserID: userID})
+func (w *Writer) AppendCancel(at time.Time, orderID int64, userID string) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindCancel, CancelID: orderID, UserID: userID})
 }
 
 // AppendReduce logs a Reduce(id, newQty, user). newQty is the new total quantity.
@@ -1167,8 +1173,8 @@ func (w *Writer) AppendCancel(orderID int64, userID string) (int64, error) {
 // A reduce mutates the book — it is not a control command the snapshot happens to
 // cover — so leaving it out of the log meant a restart resurrected the order at
 // its original size, silently and with no error anywhere.
-func (w *Writer) AppendReduce(orderID, newQty int64, userID string) (int64, error) {
-	return w.append(Entry{Kind: KindReduce, CancelID: orderID, NewQty: newQty, UserID: userID})
+func (w *Writer) AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindReduce, CancelID: orderID, NewQty: newQty, UserID: userID})
 }
 
 // AppendCancelAll logs a CancelAllForUser(user) — the operator kill switch.
@@ -1178,34 +1184,34 @@ func (w *Writer) AppendReduce(orderID, newQty int64, userID string) (int64, erro
 // point in the command stream holds the same book and the sweep removes exactly
 // the same set. Logging the resulting ids instead would be logging an outcome and
 // hoping it still applies.
-func (w *Writer) AppendCancelAll(userID string) (int64, error) {
-	return w.append(Entry{Kind: KindCancelAll, UserID: userID})
+func (w *Writer) AppendCancelAll(at time.Time, userID string) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindCancelAll, UserID: userID})
 }
 
 // AppendReplace logs a Replace. CancelID names the order being replaced and Order
 // carries the replacement, so replay reproduces both halves as one step rather than
 // as a cancel that might succeed followed by an entry that might not.
-func (w *Writer) AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error) {
-	return w.append(Entry{Kind: KindReplace, CancelID: orderID, UserID: userID, Order: replacement})
+func (w *Writer) AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindReplace, CancelID: orderID, UserID: userID, Order: replacement})
 }
 
 // AppendStop logs a ProcessStop. The trigger price is recorded alongside the order,
 // because replaying the order without it would rest a plain order that never fires.
-func (w *Writer) AppendStop(s *types.StopOrder) (int64, error) {
+func (w *Writer) AppendStop(at time.Time, s *types.StopOrder) (int64, error) {
 	if s == nil {
 		return w.Seq(), nil
 	}
-	return w.append(Entry{Kind: KindStop, Order: s.Order, StopPrice: s.StopPrice})
+	return w.append(Entry{At: instantNanos(at), Kind: KindStop, Order: s.Order, StopPrice: s.StopPrice})
 }
 
 // AppendOCO logs a ProcessOCO. Both legs are recorded: replaying only the primary
 // would leave a position with no stop behind it, which is the opposite of what the
 // client asked for.
-func (w *Writer) AppendOCO(o *types.OCOOrder) (int64, error) {
+func (w *Writer) AppendOCO(at time.Time, o *types.OCOOrder) (int64, error) {
 	if o == nil || o.Stop == nil {
 		return w.Seq(), nil
 	}
-	return w.append(Entry{Kind: KindOCO, Order: o.Primary, StopOrder: o.Stop.Order, StopPrice: o.Stop.StopPrice})
+	return w.append(Entry{At: instantNanos(at), Kind: KindOCO, Order: o.Primary, StopOrder: o.Stop.Order, StopPrice: o.Stop.StopPrice})
 }
 
 // AppendIceberg logs a ProcessIceberg as the CLIENT SENT IT: Order.Quantity is the
@@ -1233,7 +1239,7 @@ func (w *Writer) AppendOCO(o *types.OCOOrder) (int64, error) {
 // TotalQty carries the same number a second time, on purpose: it is the witness that
 // a record was written by a build that knew the difference. See Entry.TotalQty and
 // ErrIcebergReserveUnknown.
-func (w *Writer) AppendIceberg(ib *types.IcebergOrder) (int64, error) {
+func (w *Writer) AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error) {
 	if ib == nil {
 		return w.Seq(), nil
 	}
@@ -1242,23 +1248,23 @@ func (w *Writer) AppendIceberg(ib *types.IcebergOrder) (int64, error) {
 	rec.Quantity = total
 	rec.RemainingQty = total
 	rec.FilledQty = 0
-	return w.append(Entry{Kind: KindIceberg, Order: &rec, DisplayQty: ib.DisplayQty, TotalQty: total})
+	return w.append(Entry{At: instantNanos(at), Kind: KindIceberg, Order: &rec, DisplayQty: ib.DisplayQty, TotalQty: total})
 }
 
 // AppendPegged logs a ProcessPegged.
-func (w *Writer) AppendPegged(p *types.PeggedOrder) (int64, error) {
+func (w *Writer) AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error) {
 	if p == nil {
 		return w.Seq(), nil
 	}
-	return w.append(Entry{Kind: KindPegged, Order: p.Order, PegRef: string(p.Ref), PegOffset: p.Offset})
+	return w.append(Entry{At: instantNanos(at), Kind: KindPegged, Order: p.Order, PegRef: string(p.Ref), PegOffset: p.Offset})
 }
 
 // AppendTrailing logs a ProcessTrailingStop.
-func (w *Writer) AppendTrailing(ts *types.TrailingStop) (int64, error) {
+func (w *Writer) AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error) {
 	if ts == nil {
 		return w.Seq(), nil
 	}
-	return w.append(Entry{Kind: KindTrailing, Order: ts.Order, Trail: ts.Trail})
+	return w.append(Entry{At: instantNanos(at), Kind: KindTrailing, Order: ts.Order, Trail: ts.Trail})
 }
 
 // AppendHalt logs a Halt. Control commands are logged even when they are no-ops on
@@ -1266,25 +1272,31 @@ func (w *Writer) AppendTrailing(ts *types.TrailingStop) (int64, error) {
 // command that was issued — because the log records what was ATTEMPTED and replay
 // reaches the same state by attempting the same thing. Filtering here would put a
 // second, subtler copy of the engine's transition rules in the writer.
-func (w *Writer) AppendHalt() (int64, error) { return w.append(Entry{Kind: KindHalt}) }
+func (w *Writer) AppendHalt(at time.Time) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindHalt})
+}
 
 // AppendResume logs a Resume.
-func (w *Writer) AppendResume() (int64, error) { return w.append(Entry{Kind: KindResume}) }
+func (w *Writer) AppendResume(at time.Time) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindResume})
+}
 
 // AppendCancelOnly logs a SetCancelOnly.
-func (w *Writer) AppendCancelOnly() (int64, error) { return w.append(Entry{Kind: KindCancelOnly}) }
+func (w *Writer) AppendCancelOnly(at time.Time) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindCancelOnly})
+}
 
 // AppendSetMark logs a SetMarkPrice, in ticks.
-func (w *Writer) AppendSetMark(price int64) (int64, error) {
-	return w.append(Entry{Kind: KindSetMark, MarkPrice: price})
+func (w *Writer) AppendSetMark(at time.Time, price int64) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindSetMark, MarkPrice: price})
 }
 
 // AppendBust logs a trade bust. Like every other record here it is written before
 // the engine applies it, so a bust an operator was told succeeded cannot be a bust
 // the venue forgets — which is the entire reason a bust is a logged command rather
 // than a note in an operator's runbook.
-func (w *Writer) AppendBust(tradeID int64, reason string) (int64, error) {
-	return w.append(Entry{Kind: KindBust, TradeID: tradeID, BustReason: reason})
+func (w *Writer) AppendBust(at time.Time, tradeID int64, reason string) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindBust, TradeID: tradeID, BustReason: reason})
 }
 
 // AppendSetPhase logs a trading-phase transition, by name.
@@ -1298,8 +1310,8 @@ func (w *Writer) AppendBust(tradeID int64, reason string) (int64, error) {
 // which would durably record a transition under a name meaning a different phase.
 // matching.TestEngineStateNamesRoundTrip is what keeps String total over the
 // declared block; see docs/JOURNAL-COMPLETENESS.md §4.1.
-func (w *Writer) AppendSetPhase(phase matching.EngineState) (int64, error) {
-	return w.append(Entry{Kind: KindSetPhase, Phase: phase.String()})
+func (w *Writer) AppendSetPhase(at time.Time, phase matching.EngineState) (int64, error) {
+	return w.append(Entry{At: instantNanos(at), Kind: KindSetPhase, Phase: phase.String()})
 }
 
 // Sync flushes buffered records and fsyncs the file — the durability point. Call
@@ -1861,7 +1873,20 @@ func RestoreAfter(eng *matching.Engine, entries []Entry, afterSeq int64) {
 // where a kind this build writes itself has no arm here. TestEveryEntryKindReplays
 // enumerates entryKindCount against this return value, so the second case is a
 // test failure while the first stays a skip.
+// instantNanos is a command's instant as a record carries it: zero for the zero time,
+// so a caller with no instant writes a record that replays against the clock.
+func instantNanos(at time.Time) int64 {
+	if at.IsZero() {
+		return 0
+	}
+	return at.UnixNano()
+}
+
 func restoreEntry(eng *matching.Engine, e Entry) bool {
+	if e.At != 0 {
+		eng.SetInstant(time.Unix(0, e.At))
+		defer eng.SetInstant(time.Time{})
+	}
 	switch e.Kind {
 	case KindSubmit:
 		if e.Order != nil {

@@ -40,13 +40,13 @@ func buildRecoveryFixture(t *testing.T, path string, resting, extra int) {
 			t.Fatalf("NewOrder: %v", err)
 		}
 		o.ClientOrderID = "r" + itoa(i)
-		if _, err := w.AppendSubmit(o); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}
 	}
 	// Records that replay cheaply and rest nothing, so the log is twice the book.
 	for i := 0; i < extra; i++ {
-		if _, err := w.AppendSetMark(int64(100 + i%50)); err != nil {
+		if _, err := w.AppendSetMark(time.Time{}, int64(100+i%50)); err != nil {
 			t.Fatalf("AppendSetMark: %v", err)
 		}
 	}

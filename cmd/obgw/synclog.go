@@ -85,44 +85,44 @@ func (s *syncingLog) doSync() error {
 	return err
 }
 
-func (s *syncingLog) AppendSubmit(o *types.Order) (int64, error) {
-	return s.sync(s.log().AppendSubmit(o))
+func (s *syncingLog) AppendSubmit(at time.Time, o *types.Order) (int64, error) {
+	return s.sync(s.log().AppendSubmit(at, o))
 }
 
-func (s *syncingLog) AppendCancel(orderID int64, userID string) (int64, error) {
-	return s.sync(s.log().AppendCancel(orderID, userID))
+func (s *syncingLog) AppendCancel(at time.Time, orderID int64, userID string) (int64, error) {
+	return s.sync(s.log().AppendCancel(at, orderID, userID))
 }
 
-func (s *syncingLog) AppendReduce(orderID, newQty int64, userID string) (int64, error) {
-	return s.sync(s.log().AppendReduce(orderID, newQty, userID))
+func (s *syncingLog) AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error) {
+	return s.sync(s.log().AppendReduce(at, orderID, newQty, userID))
 }
 
-func (s *syncingLog) AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error) {
-	return s.sync(s.log().AppendReplace(orderID, userID, replacement))
+func (s *syncingLog) AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error) {
+	return s.sync(s.log().AppendReplace(at, orderID, userID, replacement))
 }
 
-func (s *syncingLog) AppendCancelAll(userID string) (int64, error) {
-	return s.sync(s.log().AppendCancelAll(userID))
+func (s *syncingLog) AppendCancelAll(at time.Time, userID string) (int64, error) {
+	return s.sync(s.log().AppendCancelAll(at, userID))
 }
 
-func (s *syncingLog) AppendStop(o *types.StopOrder) (int64, error) {
-	return s.sync(s.log().AppendStop(o))
+func (s *syncingLog) AppendStop(at time.Time, o *types.StopOrder) (int64, error) {
+	return s.sync(s.log().AppendStop(at, o))
 }
 
-func (s *syncingLog) AppendOCO(o *types.OCOOrder) (int64, error) {
-	return s.sync(s.log().AppendOCO(o))
+func (s *syncingLog) AppendOCO(at time.Time, o *types.OCOOrder) (int64, error) {
+	return s.sync(s.log().AppendOCO(at, o))
 }
 
-func (s *syncingLog) AppendIceberg(ib *types.IcebergOrder) (int64, error) {
-	return s.sync(s.log().AppendIceberg(ib))
+func (s *syncingLog) AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error) {
+	return s.sync(s.log().AppendIceberg(at, ib))
 }
 
-func (s *syncingLog) AppendPegged(p *types.PeggedOrder) (int64, error) {
-	return s.sync(s.log().AppendPegged(p))
+func (s *syncingLog) AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error) {
+	return s.sync(s.log().AppendPegged(at, p))
 }
 
-func (s *syncingLog) AppendTrailing(ts *types.TrailingStop) (int64, error) {
-	return s.sync(s.log().AppendTrailing(ts))
+func (s *syncingLog) AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error) {
+	return s.sync(s.log().AppendTrailing(at, ts))
 }
 
 // The control commands sync too. They are rare enough that the cost is
@@ -130,18 +130,22 @@ func (s *syncingLog) AppendTrailing(ts *types.TrailingStop) (int64, error) {
 // inspection: a missing order shows up in a client's open-order query, a missing
 // halt shows up as a venue trading when the operator believed it stopped.
 
-func (s *syncingLog) AppendHalt() (int64, error) { return s.sync(s.log().AppendHalt()) }
+func (s *syncingLog) AppendHalt(at time.Time) (int64, error) { return s.sync(s.log().AppendHalt(at)) }
 
-func (s *syncingLog) AppendResume() (int64, error) { return s.sync(s.log().AppendResume()) }
-
-func (s *syncingLog) AppendCancelOnly() (int64, error) { return s.sync(s.log().AppendCancelOnly()) }
-
-func (s *syncingLog) AppendSetMark(price int64) (int64, error) {
-	return s.sync(s.log().AppendSetMark(price))
+func (s *syncingLog) AppendResume(at time.Time) (int64, error) {
+	return s.sync(s.log().AppendResume(at))
 }
 
-func (s *syncingLog) AppendBust(tradeID int64, reason string) (int64, error) {
-	return s.sync(s.log().AppendBust(tradeID, reason))
+func (s *syncingLog) AppendCancelOnly(at time.Time) (int64, error) {
+	return s.sync(s.log().AppendCancelOnly(at))
+}
+
+func (s *syncingLog) AppendSetMark(at time.Time, price int64) (int64, error) {
+	return s.sync(s.log().AppendSetMark(at, price))
+}
+
+func (s *syncingLog) AppendBust(at time.Time, tradeID int64, reason string) (int64, error) {
+	return s.sync(s.log().AppendBust(at, tradeID, reason))
 }
 
 // AppendSetPhase syncs for the same reason the rest do, and with the sharpest
@@ -149,6 +153,6 @@ func (s *syncingLog) AppendBust(tradeID int64, reason string) (int64, error) {
 // an entire auction, and it is not recoverable by inspection either — the book
 // comes back crossed, with prints on subscribers' tapes that the venue's own log
 // has no record of.
-func (s *syncingLog) AppendSetPhase(phase matching.EngineState) (int64, error) {
-	return s.sync(s.log().AppendSetPhase(phase))
+func (s *syncingLog) AppendSetPhase(at time.Time, phase matching.EngineState) (int64, error) {
+	return s.sync(s.log().AppendSetPhase(at, phase))
 }

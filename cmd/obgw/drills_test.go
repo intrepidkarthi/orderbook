@@ -201,28 +201,43 @@ type blockingLog struct {
 func (l *blockingLog) block() {
 	l.once.Do(func() { <-l.release })
 }
-func (l *blockingLog) AppendSubmit(o *types.Order) (int64, error) { l.block(); return 0, nil }
-func (l *blockingLog) AppendCancel(int64, string) (int64, error)  { l.block(); return 0, nil }
-func (l *blockingLog) AppendReduce(int64, int64, string) (int64, error) {
+func (l *blockingLog) AppendSubmit(at time.Time, o *types.Order) (int64, error) {
 	l.block()
 	return 0, nil
 }
-func (l *blockingLog) AppendReplace(int64, string, *types.Order) (int64, error) {
+func (l *blockingLog) AppendCancel(time.Time, int64, string) (int64, error) { l.block(); return 0, nil }
+func (l *blockingLog) AppendReduce(time.Time, int64, int64, string) (int64, error) {
 	l.block()
 	return 0, nil
 }
-func (l *blockingLog) AppendCancelAll(string) (int64, error)             { l.block(); return 0, nil }
-func (l *blockingLog) AppendStop(*types.StopOrder) (int64, error)        { l.block(); return 0, nil }
-func (l *blockingLog) AppendOCO(*types.OCOOrder) (int64, error)          { l.block(); return 0, nil }
-func (l *blockingLog) AppendIceberg(*types.IcebergOrder) (int64, error)  { l.block(); return 0, nil }
-func (l *blockingLog) AppendPegged(*types.PeggedOrder) (int64, error)    { l.block(); return 0, nil }
-func (l *blockingLog) AppendTrailing(*types.TrailingStop) (int64, error) { l.block(); return 0, nil }
-func (l *blockingLog) AppendHalt() (int64, error)                        { l.block(); return 0, nil }
-func (l *blockingLog) AppendResume() (int64, error)                      { l.block(); return 0, nil }
-func (l *blockingLog) AppendCancelOnly() (int64, error)                  { l.block(); return 0, nil }
-func (l *blockingLog) AppendSetMark(int64) (int64, error)                { l.block(); return 0, nil }
-func (l *blockingLog) AppendBust(int64, string) (int64, error)           { l.block(); return 0, nil }
-func (l *blockingLog) AppendSetPhase(matching.EngineState) (int64, error) {
+func (l *blockingLog) AppendReplace(time.Time, int64, string, *types.Order) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *blockingLog) AppendCancelAll(time.Time, string) (int64, error) { l.block(); return 0, nil }
+func (l *blockingLog) AppendStop(time.Time, *types.StopOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *blockingLog) AppendOCO(time.Time, *types.OCOOrder) (int64, error) { l.block(); return 0, nil }
+func (l *blockingLog) AppendIceberg(time.Time, *types.IcebergOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *blockingLog) AppendPegged(time.Time, *types.PeggedOrder) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *blockingLog) AppendTrailing(time.Time, *types.TrailingStop) (int64, error) {
+	l.block()
+	return 0, nil
+}
+func (l *blockingLog) AppendHalt(at time.Time) (int64, error)             { l.block(); return 0, nil }
+func (l *blockingLog) AppendResume(at time.Time) (int64, error)           { l.block(); return 0, nil }
+func (l *blockingLog) AppendCancelOnly(at time.Time) (int64, error)       { l.block(); return 0, nil }
+func (l *blockingLog) AppendSetMark(time.Time, int64) (int64, error)      { l.block(); return 0, nil }
+func (l *blockingLog) AppendBust(time.Time, int64, string) (int64, error) { l.block(); return 0, nil }
+func (l *blockingLog) AppendSetPhase(time.Time, matching.EngineState) (int64, error) {
 	l.block()
 	return 0, nil
 }

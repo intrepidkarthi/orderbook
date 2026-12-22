@@ -267,7 +267,7 @@ func BenchmarkRotationAppendTail(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				start := time.Now()
-				if _, err := w.AppendSubmit(o); err != nil {
+				if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 					b.Fatalf("AppendSubmit: %v", err)
 				}
 				d := time.Since(start)

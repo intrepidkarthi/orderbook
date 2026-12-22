@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -21,7 +22,7 @@ func Example() {
 	w, _ := wal.Open(path)
 	live := matching.NewEngine(matching.DefaultConfig("BTC-USD"))
 	ask, _ := types.NewOrder("mm", "BTC-USD", types.SideSell, types.OrderTypeLimit, 100, 5, types.TIFGoodTillCancel)
-	_, _ = w.AppendSubmit(ask)
+	_, _ = w.AppendSubmit(time.Time{}, ask)
 	_ = w.Sync() // durability point (group-commit here)
 	live.Process(ask)
 	_ = w.Close()

@@ -46,7 +46,7 @@ func TestAppendDoesNotWaitForAnInFlightFsync(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	if _, err := w.AppendSubmit(syncOrder(t, 0)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 0)); err != nil {
 		t.Fatal(err)
 	}
 	started := slowFsync(w, d)
@@ -55,7 +55,7 @@ func TestAppendDoesNotWaitForAnInFlightFsync(t *testing.T) {
 	<-started
 
 	at := time.Now()
-	if _, err := w.AppendSubmit(syncOrder(t, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 1)); err != nil {
 		t.Fatal(err)
 	}
 	if took := time.Since(at); took > d/3 {
@@ -77,7 +77,7 @@ func TestSyncCoversEverythingAppendedBeforeIt(t *testing.T) {
 	}
 	defer w.Close()
 	for i := 0; i < 100; i++ {
-		if _, err := w.AppendSubmit(syncOrder(t, i)); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -86,7 +86,7 @@ func TestSyncCoversEverythingAppendedBeforeIt(t *testing.T) {
 	go func() { done <- w.Sync() }()
 	<-started
 	for i := 100; i < 150; i++ {
-		if _, err := w.AppendSubmit(syncOrder(t, i)); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -149,7 +149,7 @@ func TestRotationDuringAnFsync(t *testing.T) {
 	const n = 400
 	start := time.Now()
 	for i := 0; i < n; i++ {
-		if _, err := w.AppendSubmit(syncOrder(t, i)); err != nil {
+		if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, i)); err != nil {
 			t.Fatalf("append %d: %v", i, err)
 		}
 	}
@@ -193,7 +193,7 @@ func TestAFailedFsyncLatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	if _, err := w.AppendSubmit(syncOrder(t, 0)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 0)); err != nil {
 		t.Fatal(err)
 	}
 	disk := errors.New("simulated EIO")
@@ -204,7 +204,7 @@ func TestAFailedFsyncLatches(t *testing.T) {
 	if !errors.Is(w.Failed(), disk) {
 		t.Fatalf("Failed: %v", w.Failed())
 	}
-	if _, err := w.AppendSubmit(syncOrder(t, 1)); err == nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 1)); err == nil {
 		t.Fatal("an append after a failed fsync was accepted")
 	}
 }
@@ -215,7 +215,7 @@ func TestCloseWaitsForAnInFlightFsync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.AppendSubmit(syncOrder(t, 0)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 0)); err != nil {
 		t.Fatal(err)
 	}
 	started := slowFsync(w, 80*time.Millisecond)
@@ -243,7 +243,7 @@ func TestSyncsDoNotOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Close()
-	if _, err := w.AppendSubmit(syncOrder(t, 0)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, syncOrder(t, 0)); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex

@@ -2,6 +2,7 @@ package wal
 
 import (
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -141,7 +142,7 @@ func TestSetPhaseRecordRoundTrips(t *testing.T) {
 		matching.StateClosed, matching.StateHalted, matching.StateCancelOnly,
 	}
 	for _, p := range phases {
-		if _, err := w.AppendSetPhase(p); err != nil {
+		if _, err := w.AppendSetPhase(time.Time{}, p); err != nil {
 			t.Fatalf("AppendSetPhase(%s): %v", p, err)
 		}
 	}

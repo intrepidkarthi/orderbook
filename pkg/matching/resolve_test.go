@@ -141,31 +141,35 @@ type recordingLog struct {
 	cancels []int64
 }
 
-func (l *recordingLog) AppendSubmit(o *types.Order) (int64, error) { return 0, nil }
-func (l *recordingLog) AppendCancel(orderID int64, userID string) (int64, error) {
+func (l *recordingLog) AppendSubmit(at time.Time, o *types.Order) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendCancel(at time.Time, orderID int64, userID string) (int64, error) {
 	l.cancels = append(l.cancels, orderID)
 	return 0, nil
 }
-func (l *recordingLog) AppendReduce(orderID, newQty int64, userID string) (int64, error) {
+func (l *recordingLog) AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error) {
 	return 0, nil
 }
-func (l *recordingLog) AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error) {
+func (l *recordingLog) AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error) {
 	return 0, nil
 }
-func (l *recordingLog) AppendCancelAll(userID string) (int64, error)         { return 0, nil }
-func (l *recordingLog) AppendStop(s *types.StopOrder) (int64, error)         { return 0, nil }
-func (l *recordingLog) AppendOCO(o *types.OCOOrder) (int64, error)           { return 0, nil }
-func (l *recordingLog) AppendIceberg(ib *types.IcebergOrder) (int64, error)  { return 0, nil }
-func (l *recordingLog) AppendPegged(p *types.PeggedOrder) (int64, error)     { return 0, nil }
-func (l *recordingLog) AppendTrailing(ts *types.TrailingStop) (int64, error) { return 0, nil }
-func (l *recordingLog) AppendHalt() (int64, error)                           { return 0, nil }
-func (l *recordingLog) AppendResume() (int64, error)                         { return 0, nil }
-func (l *recordingLog) AppendCancelOnly() (int64, error)                     { return 0, nil }
-func (l *recordingLog) AppendSetMark(price int64) (int64, error)             { return 0, nil }
-func (l *recordingLog) AppendBust(tradeID int64, reason string) (int64, error) {
+func (l *recordingLog) AppendCancelAll(at time.Time, userID string) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendStop(at time.Time, s *types.StopOrder) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendOCO(at time.Time, o *types.OCOOrder) (int64, error)   { return 0, nil }
+func (l *recordingLog) AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error) {
 	return 0, nil
 }
-func (l *recordingLog) AppendSetPhase(phase EngineState) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error) {
+	return 0, nil
+}
+func (l *recordingLog) AppendHalt(at time.Time) (int64, error)                 { return 0, nil }
+func (l *recordingLog) AppendResume(at time.Time) (int64, error)               { return 0, nil }
+func (l *recordingLog) AppendCancelOnly(at time.Time) (int64, error)           { return 0, nil }
+func (l *recordingLog) AppendSetMark(at time.Time, price int64) (int64, error) { return 0, nil }
+func (l *recordingLog) AppendBust(at time.Time, tradeID int64, reason string) (int64, error) {
+	return 0, nil
+}
+func (l *recordingLog) AppendSetPhase(at time.Time, phase EngineState) (int64, error) { return 0, nil }
 func (l *recordingLog) lastCancelID() int64 {
 	if len(l.cancels) == 0 {
 		return -1

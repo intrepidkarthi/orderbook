@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -82,7 +83,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewStopOrder: %v", err)
 				}
-				if _, err := w.AppendStop(stop); err != nil {
+				if _, err := w.AppendStop(time.Time{}, stop); err != nil {
 					t.Fatalf("AppendStop: %v", err)
 				}
 				eng.ProcessStop(stop)
@@ -103,7 +104,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewStopOrder: %v", err)
 				}
-				if _, err := w.AppendStop(stop); err != nil {
+				if _, err := w.AppendStop(time.Time{}, stop); err != nil {
 					t.Fatalf("AppendStop: %v", err)
 				}
 				eng.ProcessStop(stop)
@@ -124,7 +125,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewOCOOrder: %v", err)
 				}
-				if _, err := w.AppendOCO(oco); err != nil {
+				if _, err := w.AppendOCO(time.Time{}, oco); err != nil {
 					t.Fatalf("AppendOCO: %v", err)
 				}
 				eng.ProcessOCO(oco)
@@ -139,7 +140,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewIcebergOrder: %v", err)
 				}
-				if _, err := w.AppendIceberg(ib); err != nil {
+				if _, err := w.AppendIceberg(time.Time{}, ib); err != nil {
 					t.Fatalf("AppendIceberg: %v", err)
 				}
 				eng.ProcessIceberg(ib)
@@ -155,7 +156,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewPeggedOrder: %v", err)
 				}
-				if _, err := w.AppendPegged(p); err != nil {
+				if _, err := w.AppendPegged(time.Time{}, p); err != nil {
 					t.Fatalf("AppendPegged: %v", err)
 				}
 				eng.ProcessPegged(p)
@@ -171,7 +172,7 @@ func wrapperRows() []wrapperRow {
 				if err != nil {
 					t.Fatalf("NewTrailingStop: %v", err)
 				}
-				if _, err := w.AppendTrailing(ts); err != nil {
+				if _, err := w.AppendTrailing(time.Time{}, ts); err != nil {
 					t.Fatalf("AppendTrailing: %v", err)
 				}
 				eng.ProcessTrailingStop(ts)
@@ -358,7 +359,7 @@ func wrapperOrder(t *testing.T, user string, side types.Side, typ types.OrderTyp
 // it, because a row that applied first would be testing a log it did not depend on.
 func logSubmit(t *testing.T, w *Writer, eng *matching.Engine, o *types.Order) {
 	t.Helper()
-	if _, err := w.AppendSubmit(o); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	eng.Process(o)

@@ -340,22 +340,22 @@ matching.ClassPegged const
 matching.ClassStop const
 matching.ClassTrailing const
 matching.CommandLog interface
-matching.CommandLog.AppendBust(tradeID int64, reason string) (int64, error) (interface method)
-matching.CommandLog.AppendCancel(orderID int64, userID string) (int64, error) (interface method)
-matching.CommandLog.AppendCancelAll(userID string) (int64, error) (interface method)
-matching.CommandLog.AppendCancelOnly() (int64, error) (interface method)
-matching.CommandLog.AppendHalt() (int64, error) (interface method)
-matching.CommandLog.AppendIceberg(ib *types.IcebergOrder) (int64, error) (interface method)
-matching.CommandLog.AppendOCO(o *types.OCOOrder) (int64, error) (interface method)
-matching.CommandLog.AppendPegged(p *types.PeggedOrder) (int64, error) (interface method)
-matching.CommandLog.AppendReduce(orderID, newQty int64, userID string) (int64, error) (interface method)
-matching.CommandLog.AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error) (interface method)
-matching.CommandLog.AppendResume() (int64, error) (interface method)
-matching.CommandLog.AppendSetMark(price int64) (int64, error) (interface method)
-matching.CommandLog.AppendSetPhase(phase EngineState) (int64, error) (interface method)
-matching.CommandLog.AppendStop(s *types.StopOrder) (int64, error) (interface method)
-matching.CommandLog.AppendSubmit(o *types.Order) (int64, error) (interface method)
-matching.CommandLog.AppendTrailing(ts *types.TrailingStop) (int64, error) (interface method)
+matching.CommandLog.AppendBust(at time.Time, tradeID int64, reason string) (int64, error) (interface method)
+matching.CommandLog.AppendCancel(at time.Time, orderID int64, userID string) (int64, error) (interface method)
+matching.CommandLog.AppendCancelAll(at time.Time, userID string) (int64, error) (interface method)
+matching.CommandLog.AppendCancelOnly(at time.Time) (int64, error) (interface method)
+matching.CommandLog.AppendHalt(at time.Time) (int64, error) (interface method)
+matching.CommandLog.AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error) (interface method)
+matching.CommandLog.AppendOCO(at time.Time, o *types.OCOOrder) (int64, error) (interface method)
+matching.CommandLog.AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error) (interface method)
+matching.CommandLog.AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error) (interface method)
+matching.CommandLog.AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error) (interface method)
+matching.CommandLog.AppendResume(at time.Time) (int64, error) (interface method)
+matching.CommandLog.AppendSetMark(at time.Time, price int64) (int64, error) (interface method)
+matching.CommandLog.AppendSetPhase(at time.Time, phase EngineState) (int64, error) (interface method)
+matching.CommandLog.AppendStop(at time.Time, s *types.StopOrder) (int64, error) (interface method)
+matching.CommandLog.AppendSubmit(at time.Time, o *types.Order) (int64, error) (interface method)
+matching.CommandLog.AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error) (interface method)
 matching.ComposeID(shardIndex int, seq int64) int64
 matching.Config struct
 matching.Config.BandBreachPause time.Duration
@@ -1156,22 +1156,22 @@ types.TrailingStop struct
 types.TrailingStop.Order *Order
 types.TrailingStop.Trail int64
 wal.(*Writer).ActiveSegment() (path string, base int64)
-wal.(*Writer).AppendBust(tradeID int64, reason string) (int64, error)
-wal.(*Writer).AppendCancel(orderID int64, userID string) (int64, error)
-wal.(*Writer).AppendCancelAll(userID string) (int64, error)
-wal.(*Writer).AppendCancelOnly() (int64, error)
-wal.(*Writer).AppendHalt() (int64, error)
-wal.(*Writer).AppendIceberg(ib *types.IcebergOrder) (int64, error)
-wal.(*Writer).AppendOCO(o *types.OCOOrder) (int64, error)
-wal.(*Writer).AppendPegged(p *types.PeggedOrder) (int64, error)
-wal.(*Writer).AppendReduce(orderID, newQty int64, userID string) (int64, error)
-wal.(*Writer).AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error)
-wal.(*Writer).AppendResume() (int64, error)
-wal.(*Writer).AppendSetMark(price int64) (int64, error)
-wal.(*Writer).AppendSetPhase(phase matching.EngineState) (int64, error)
-wal.(*Writer).AppendStop(s *types.StopOrder) (int64, error)
-wal.(*Writer).AppendSubmit(o *types.Order) (int64, error)
-wal.(*Writer).AppendTrailing(ts *types.TrailingStop) (int64, error)
+wal.(*Writer).AppendBust(at time.Time, tradeID int64, reason string) (int64, error)
+wal.(*Writer).AppendCancel(at time.Time, orderID int64, userID string) (int64, error)
+wal.(*Writer).AppendCancelAll(at time.Time, userID string) (int64, error)
+wal.(*Writer).AppendCancelOnly(at time.Time) (int64, error)
+wal.(*Writer).AppendHalt(at time.Time) (int64, error)
+wal.(*Writer).AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error)
+wal.(*Writer).AppendOCO(at time.Time, o *types.OCOOrder) (int64, error)
+wal.(*Writer).AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error)
+wal.(*Writer).AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error)
+wal.(*Writer).AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error)
+wal.(*Writer).AppendResume(at time.Time) (int64, error)
+wal.(*Writer).AppendSetMark(at time.Time, price int64) (int64, error)
+wal.(*Writer).AppendSetPhase(at time.Time, phase matching.EngineState) (int64, error)
+wal.(*Writer).AppendStop(at time.Time, s *types.StopOrder) (int64, error)
+wal.(*Writer).AppendSubmit(at time.Time, o *types.Order) (int64, error)
+wal.(*Writer).AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error)
 wal.(*Writer).Checksummed() bool
 wal.(*Writer).Close() error
 wal.(*Writer).Failed() error
@@ -1185,6 +1185,7 @@ wal.Checkpoint(path string, eng *matching.Engine, lastAppliedSeq int64) error
 wal.DefaultMaxSegmentBytes const
 wal.DefaultMinSegments const
 wal.Entry struct
+wal.Entry.At int64
 wal.Entry.BustReason string
 wal.Entry.CancelID int64
 wal.Entry.DisplayQty int64

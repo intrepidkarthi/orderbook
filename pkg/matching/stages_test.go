@@ -106,7 +106,7 @@ type slowLog struct {
 	d    time.Duration
 }
 
-func (l *slowLog) AppendSubmit(o *types.Order) (int64, error) {
+func (l *slowLog) AppendSubmit(at time.Time, o *types.Order) (int64, error) {
 	l.once.Do(func() { time.Sleep(l.d) })
 	return 0, nil
 }

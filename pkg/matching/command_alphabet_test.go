@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/types"
 )
@@ -306,47 +307,55 @@ func (l *recordingCommandLog) record(method string) (int64, error) {
 	return l.seq, nil
 }
 
-func (l *recordingCommandLog) AppendSubmit(*types.Order) (int64, error) {
+func (l *recordingCommandLog) AppendSubmit(time.Time, *types.Order) (int64, error) {
 	return l.record("AppendSubmit")
 }
-func (l *recordingCommandLog) AppendCancel(int64, string) (int64, error) {
+func (l *recordingCommandLog) AppendCancel(time.Time, int64, string) (int64, error) {
 	return l.record("AppendCancel")
 }
 
-func (l *recordingCommandLog) AppendReduce(int64, int64, string) (int64, error) {
+func (l *recordingCommandLog) AppendReduce(time.Time, int64, int64, string) (int64, error) {
 	return l.record("AppendReduce")
 }
 
-func (l *recordingCommandLog) AppendReplace(int64, string, *types.Order) (int64, error) {
+func (l *recordingCommandLog) AppendReplace(time.Time, int64, string, *types.Order) (int64, error) {
 	return l.record("AppendReplace")
 }
-func (l *recordingCommandLog) AppendCancelAll(string) (int64, error) {
+func (l *recordingCommandLog) AppendCancelAll(time.Time, string) (int64, error) {
 	return l.record("AppendCancelAll")
 }
-func (l *recordingCommandLog) AppendStop(*types.StopOrder) (int64, error) {
+func (l *recordingCommandLog) AppendStop(time.Time, *types.StopOrder) (int64, error) {
 	return l.record("AppendStop")
 }
-func (l *recordingCommandLog) AppendOCO(*types.OCOOrder) (int64, error) { return l.record("AppendOCO") }
-func (l *recordingCommandLog) AppendIceberg(*types.IcebergOrder) (int64, error) {
+func (l *recordingCommandLog) AppendOCO(time.Time, *types.OCOOrder) (int64, error) {
+	return l.record("AppendOCO")
+}
+func (l *recordingCommandLog) AppendIceberg(time.Time, *types.IcebergOrder) (int64, error) {
 	return l.record("AppendIceberg")
 }
 
-func (l *recordingCommandLog) AppendPegged(*types.PeggedOrder) (int64, error) {
+func (l *recordingCommandLog) AppendPegged(time.Time, *types.PeggedOrder) (int64, error) {
 	return l.record("AppendPegged")
 }
 
-func (l *recordingCommandLog) AppendTrailing(*types.TrailingStop) (int64, error) {
+func (l *recordingCommandLog) AppendTrailing(time.Time, *types.TrailingStop) (int64, error) {
 	return l.record("AppendTrailing")
 }
-func (l *recordingCommandLog) AppendHalt() (int64, error)       { return l.record("AppendHalt") }
-func (l *recordingCommandLog) AppendResume() (int64, error)     { return l.record("AppendResume") }
-func (l *recordingCommandLog) AppendCancelOnly() (int64, error) { return l.record("AppendCancelOnly") }
-func (l *recordingCommandLog) AppendSetMark(int64) (int64, error) {
+func (l *recordingCommandLog) AppendHalt(at time.Time) (int64, error) { return l.record("AppendHalt") }
+func (l *recordingCommandLog) AppendResume(at time.Time) (int64, error) {
+	return l.record("AppendResume")
+}
+func (l *recordingCommandLog) AppendCancelOnly(at time.Time) (int64, error) {
+	return l.record("AppendCancelOnly")
+}
+func (l *recordingCommandLog) AppendSetMark(time.Time, int64) (int64, error) {
 	return l.record("AppendSetMark")
 }
-func (l *recordingCommandLog) AppendBust(int64, string) (int64, error) { return l.record("AppendBust") }
+func (l *recordingCommandLog) AppendBust(time.Time, int64, string) (int64, error) {
+	return l.record("AppendBust")
+}
 
-func (l *recordingCommandLog) AppendSetPhase(phase EngineState) (int64, error) {
+func (l *recordingCommandLog) AppendSetPhase(at time.Time, phase EngineState) (int64, error) {
 	l.calls = append(l.calls, loggedCall{method: "AppendSetPhase", phase: phase})
 	l.seq++
 	return l.seq, nil
@@ -443,7 +452,7 @@ func TestEveryMutatingCommandReachesTheLog(t *testing.T) {
 			// No goroutine: logCommand is called directly, so the assertion is about
 			// the switch and nothing else.
 			r := &Runner{log: log}
-			r.logCommand(c.sample(t))
+			r.logCommand(c.sample(t), time.Time{})
 			if got := log.methods(); len(got) != 1 || got[0] != c.journal {
 				t.Fatalf("cmdKind %d wrote %v, want exactly one %s — a mutating command that is "+
 					"applied and not recorded is state the log cannot reproduce", k, got, c.journal)
@@ -510,7 +519,7 @@ func TestReadOnlyCommandsWriteNothing(t *testing.T) {
 		t.Run(name+"/switch", func(t *testing.T) {
 			log := &recordingCommandLog{}
 			r := &Runner{log: log}
-			r.logCommand(c.sample(t))
+			r.logCommand(c.sample(t), time.Time{})
 			if got := log.methods(); len(got) != 0 {
 				t.Fatalf("cmdKind %d is classified read-only (%q) and wrote %v", k, c.reason, got)
 			}

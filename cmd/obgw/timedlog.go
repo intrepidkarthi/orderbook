@@ -79,107 +79,107 @@ var _ matching.CommandLog = (*timedLog)(nil)
 // time, and excluding failures would hide exactly the slow path an operator is looking
 // for.
 
-func (t *timedLog) AppendSubmit(o *types.Order) (int64, error) {
+func (t *timedLog) AppendSubmit(at time.Time, o *types.Order) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendSubmit(o)
+	seq, err := t.inner.AppendSubmit(at, o)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendCancel(orderID int64, userID string) (int64, error) {
+func (t *timedLog) AppendCancel(at time.Time, orderID int64, userID string) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendCancel(orderID, userID)
+	seq, err := t.inner.AppendCancel(at, orderID, userID)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendReduce(orderID, newQty int64, userID string) (int64, error) {
+func (t *timedLog) AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendReduce(orderID, newQty, userID)
+	seq, err := t.inner.AppendReduce(at, orderID, newQty, userID)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error) {
+func (t *timedLog) AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendReplace(orderID, userID, replacement)
+	seq, err := t.inner.AppendReplace(at, orderID, userID, replacement)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendCancelAll(userID string) (int64, error) {
+func (t *timedLog) AppendCancelAll(at time.Time, userID string) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendCancelAll(userID)
+	seq, err := t.inner.AppendCancelAll(at, userID)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendStop(o *types.StopOrder) (int64, error) {
+func (t *timedLog) AppendStop(at time.Time, o *types.StopOrder) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendStop(o)
+	seq, err := t.inner.AppendStop(at, o)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendOCO(o *types.OCOOrder) (int64, error) {
+func (t *timedLog) AppendOCO(at time.Time, o *types.OCOOrder) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendOCO(o)
+	seq, err := t.inner.AppendOCO(at, o)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendIceberg(ib *types.IcebergOrder) (int64, error) {
+func (t *timedLog) AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendIceberg(ib)
+	seq, err := t.inner.AppendIceberg(at, ib)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendPegged(p *types.PeggedOrder) (int64, error) {
+func (t *timedLog) AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendPegged(p)
+	seq, err := t.inner.AppendPegged(at, p)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendTrailing(ts *types.TrailingStop) (int64, error) {
+func (t *timedLog) AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendTrailing(ts)
+	seq, err := t.inner.AppendTrailing(at, ts)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendHalt() (int64, error) {
+func (t *timedLog) AppendHalt(at time.Time) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendHalt()
+	seq, err := t.inner.AppendHalt(at)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendResume() (int64, error) {
+func (t *timedLog) AppendResume(at time.Time) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendResume()
+	seq, err := t.inner.AppendResume(at)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendCancelOnly() (int64, error) {
+func (t *timedLog) AppendCancelOnly(at time.Time) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendCancelOnly()
+	seq, err := t.inner.AppendCancelOnly(at)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendSetMark(price int64) (int64, error) {
+func (t *timedLog) AppendSetMark(at time.Time, price int64) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendSetMark(price)
+	seq, err := t.inner.AppendSetMark(at, price)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
 
-func (t *timedLog) AppendBust(tradeID int64, reason string) (int64, error) {
+func (t *timedLog) AppendBust(at time.Time, tradeID int64, reason string) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendBust(tradeID, reason)
+	seq, err := t.inner.AppendBust(at, tradeID, reason)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }
@@ -188,9 +188,9 @@ func (t *timedLog) AppendBust(tradeID int64, reason string) (int64, error) {
 // last, it is the one docs/JOURNAL-COMPLETENESS.md §4.2 exists because of, and a
 // decorator that forwarded it undecorated would leave every auction transition
 // untimed while every other number on the page looked right.
-func (t *timedLog) AppendSetPhase(phase matching.EngineState) (int64, error) {
+func (t *timedLog) AppendSetPhase(at time.Time, phase matching.EngineState) (int64, error) {
 	start := time.Now()
-	seq, err := t.inner.AppendSetPhase(phase)
+	seq, err := t.inner.AppendSetPhase(at, phase)
 	t.hist.Observe(time.Since(start))
 	return seq, err
 }

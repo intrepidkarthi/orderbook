@@ -97,27 +97,35 @@ type Runner struct {
 // recorded, so a restart brought the order back at its original size, and how an
 // operator's halt came to be applied but not recorded, so a restart brought the
 // venue back open. See docs/TRADE-BUST.md §3.5 for the second one.
+//
+// Every method's first argument is the instant the command is decided at, and the
+// record must carry it (docs/COMMAND-TIME.md). A record that names what was asked but
+// not when replays against a different clock and can decide differently: a GTD order
+// that traded live was refused on replay after its deadline, and its trade vanished.
+// It is a parameter on every method, not an optional TimedLog, for the reason
+// AppendSetPhase gives below: an instant an implementer can drop by omission is the
+// defect coming back as the mechanism of its own fix.
 type CommandLog interface {
-	AppendSubmit(o *types.Order) (int64, error)
-	AppendCancel(orderID int64, userID string) (int64, error)
-	AppendReduce(orderID, newQty int64, userID string) (int64, error)
-	AppendReplace(orderID int64, userID string, replacement *types.Order) (int64, error)
-	AppendCancelAll(userID string) (int64, error)
-	AppendStop(s *types.StopOrder) (int64, error)
-	AppendOCO(o *types.OCOOrder) (int64, error)
-	AppendIceberg(ib *types.IcebergOrder) (int64, error)
-	AppendPegged(p *types.PeggedOrder) (int64, error)
-	AppendTrailing(ts *types.TrailingStop) (int64, error)
+	AppendSubmit(at time.Time, o *types.Order) (int64, error)
+	AppendCancel(at time.Time, orderID int64, userID string) (int64, error)
+	AppendReduce(at time.Time, orderID, newQty int64, userID string) (int64, error)
+	AppendReplace(at time.Time, orderID int64, userID string, replacement *types.Order) (int64, error)
+	AppendCancelAll(at time.Time, userID string) (int64, error)
+	AppendStop(at time.Time, s *types.StopOrder) (int64, error)
+	AppendOCO(at time.Time, o *types.OCOOrder) (int64, error)
+	AppendIceberg(at time.Time, ib *types.IcebergOrder) (int64, error)
+	AppendPegged(at time.Time, p *types.PeggedOrder) (int64, error)
+	AppendTrailing(at time.Time, ts *types.TrailingStop) (int64, error)
 
 	// Control commands. They touch no order, and that is exactly why they were
 	// left out: "carries no book state" was read as "needs no record", when the
 	// trading state and the mark price are two of the few things a venue is
 	// actually judged on being right about after a restart.
-	AppendHalt() (int64, error)
-	AppendResume() (int64, error)
-	AppendCancelOnly() (int64, error)
-	AppendSetMark(price int64) (int64, error)
-	AppendBust(tradeID int64, reason string) (int64, error)
+	AppendHalt(at time.Time) (int64, error)
+	AppendResume(at time.Time) (int64, error)
+	AppendCancelOnly(at time.Time) (int64, error)
+	AppendSetMark(at time.Time, price int64) (int64, error)
+	AppendBust(at time.Time, tradeID int64, reason string) (int64, error)
 
 	// AppendSetPhase records a trading-phase transition. It is the third command
 	// to be added here after being applied unrecorded for releases, and adding it
@@ -128,7 +136,7 @@ type CommandLog interface {
 	// this method exists to eliminate as the mechanism of its own fix. Durability
 	// an implementer can decline by omission is not a guarantee, it is a default.
 	// See docs/JOURNAL-COMPLETENESS.md §4.2 and docs/COMPATIBILITY.md.
-	AppendSetPhase(phase EngineState) (int64, error)
+	AppendSetPhase(at time.Time, phase EngineState) (int64, error)
 }
 
 // RunnerConfig configures a Runner.
@@ -253,6 +261,11 @@ func (r *Runner) dispatch(cmd command) {
 	if r.observe != nil {
 		start = int64(time.Since(r.epoch))
 	}
+	// One instant per command, read before the log so the record carries the instant
+	// the command is then decided at, and replay can pin the same one
+	// (docs/COMMAND-TIME.md §4.1).
+	at := r.engine.pinNow()
+	defer r.engine.SetInstant(time.Time{})
 	// Resolution first, and before the log: the journal must record the engine order
 	// id, not the client's name for it, or a replay would have to reconstruct a
 	// mapping that only ever existed in the gateway.
@@ -275,7 +288,7 @@ func (r *Runner) dispatch(cmd command) {
 		}
 		cmd.cancelID = id
 	}
-	r.logCommand(cmd)
+	r.logCommand(cmd, at)
 	if r.observe != nil {
 		logged = int64(time.Since(r.epoch))
 	}
@@ -369,7 +382,7 @@ func safeResolve(fn func() (int64, bool)) (id int64, ok bool, panicked any) {
 // records the sequence so a checkpoint can name the log position it is consistent
 // with. A log failure halts the engine rather than letting it run ahead of its
 // own journal — silently diverging from the record is worse than stopping.
-func (r *Runner) logCommand(cmd command) {
+func (r *Runner) logCommand(cmd command, at time.Time) {
 	if r.log == nil {
 		return
 	}
@@ -379,37 +392,37 @@ func (r *Runner) logCommand(cmd command) {
 	)
 	switch cmd.kind {
 	case cmdSubmit:
-		seq, err = r.log.AppendSubmit(cmd.order)
+		seq, err = r.log.AppendSubmit(at, cmd.order)
 	case cmdCancel:
-		seq, err = r.log.AppendCancel(cmd.cancelID, cmd.userID)
+		seq, err = r.log.AppendCancel(at, cmd.cancelID, cmd.userID)
 	case cmdReduce:
-		seq, err = r.log.AppendReduce(cmd.cancelID, cmd.reduceQty, cmd.userID)
+		seq, err = r.log.AppendReduce(at, cmd.cancelID, cmd.reduceQty, cmd.userID)
 	case cmdReplace:
-		seq, err = r.log.AppendReplace(cmd.cancelID, cmd.userID, cmd.replace)
+		seq, err = r.log.AppendReplace(at, cmd.cancelID, cmd.userID, cmd.replace)
 	case cmdCancelAll:
-		seq, err = r.log.AppendCancelAll(cmd.userID)
+		seq, err = r.log.AppendCancelAll(at, cmd.userID)
 	case cmdStop:
-		seq, err = r.log.AppendStop(cmd.stop)
+		seq, err = r.log.AppendStop(at, cmd.stop)
 	case cmdOCO:
-		seq, err = r.log.AppendOCO(cmd.oco)
+		seq, err = r.log.AppendOCO(at, cmd.oco)
 	case cmdIceberg:
-		seq, err = r.log.AppendIceberg(cmd.iceberg)
+		seq, err = r.log.AppendIceberg(at, cmd.iceberg)
 	case cmdPegged:
-		seq, err = r.log.AppendPegged(cmd.pegged)
+		seq, err = r.log.AppendPegged(at, cmd.pegged)
 	case cmdTrailing:
-		seq, err = r.log.AppendTrailing(cmd.trailing)
+		seq, err = r.log.AppendTrailing(at, cmd.trailing)
 	case cmdHalt:
-		seq, err = r.log.AppendHalt()
+		seq, err = r.log.AppendHalt(at)
 	case cmdResume:
-		seq, err = r.log.AppendResume()
+		seq, err = r.log.AppendResume(at)
 	case cmdCancelOnly:
-		seq, err = r.log.AppendCancelOnly()
+		seq, err = r.log.AppendCancelOnly(at)
 	case cmdSetMark:
-		seq, err = r.log.AppendSetMark(cmd.cancelID)
+		seq, err = r.log.AppendSetMark(at, cmd.cancelID)
 	case cmdBust:
-		seq, err = r.log.AppendBust(cmd.cancelID, cmd.bustReason)
+		seq, err = r.log.AppendBust(at, cmd.cancelID, cmd.bustReason)
 	case cmdSetPhase:
-		seq, err = r.log.AppendSetPhase(cmd.phase)
+		seq, err = r.log.AppendSetPhase(at, cmd.phase)
 	default:
 		// Genuinely read-only commands: queries, the checkpoint, and ExpireDue,
 		// whose effects are cancels the engine derives from a clock replay cannot

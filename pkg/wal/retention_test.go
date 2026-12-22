@@ -815,9 +815,16 @@ func TestTheByteBudgetIsFlooredByMinSegments(t *testing.T) {
 				"the only place an operator can learn why the disk is not being reclaimed", minSegs)
 		}
 		// The floor is a byte number, and it is the one the sizing advice has to use.
-		if info.Bytes <= int64(minSegs)*segBytes {
-			t.Errorf("MinSegments %d retained %d bytes, want more than %d — the arithmetic in the docs is "+
-				"(MinSegments + 1) x MaxSegmentBytes", minSegs, info.Bytes, int64(minSegs)*segBytes)
+		// A segment is sealed before the record that would overflow it, so a sealed
+		// segment holds up to one record less than MaxSegmentBytes; the floor is
+		// MinSegments segments each within one record of full. This asserted more
+		// than MinSegments x MaxSegmentBytes until records grew by their instant
+		// (docs/COMMAND-TIME.md), and then the slack showed: it had only held because
+		// the active segment happened to cover it.
+		const maxRecord = 512 // a generous bound on one churn record's frame
+		if floor := int64(minSegs) * (segBytes - maxRecord); info.Bytes <= floor {
+			t.Errorf("MinSegments %d retained %d bytes, want more than %d — MinSegments sealed segments, "+
+				"each within one record of MaxSegmentBytes", minSegs, info.Bytes, floor)
 		}
 	}
 }

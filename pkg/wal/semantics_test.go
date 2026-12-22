@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 )
@@ -108,7 +109,7 @@ func TestTheStampIsWired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -548,7 +549,7 @@ func TestOpenAcceptsWhatRecoverRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open refused a log Recover refused: %v", err)
 	}
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -582,7 +583,7 @@ func TestUpgradingSealsTheOldSegment(t *testing.T) {
 	if filepath.Base(path) == filepath.Base(segPath(stem, 41)) {
 		t.Fatal("Open kept appending to a segment that declares a different semantics")
 	}
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -628,7 +629,7 @@ func TestAnEmptyMismatchedSegmentIsReplacedNotRotated(t *testing.T) {
 	if base != 41 {
 		t.Errorf("the active segment is based at %d, want 41 — the base of a record-free segment is preserved", base)
 	}
-	if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+	if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 		t.Fatalf("AppendSubmit: %v", err)
 	}
 	if err := w.Close(); err != nil {
@@ -673,7 +674,7 @@ func TestAfterAnUpgradeACrashRecoveryNoLongerRefuses(t *testing.T) {
 			t.Fatalf("crash %d: Open: %v", crash, err)
 		}
 		for i := 0; i < 3; i++ {
-			if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+			if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 				t.Fatalf("crash %d: AppendSubmit: %v", crash, err)
 			}
 		}

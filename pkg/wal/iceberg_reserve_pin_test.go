@@ -3,6 +3,7 @@ package wal
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -57,7 +58,7 @@ func TestLogOnlyRecoveryLosesAnIcebergsReserve(t *testing.T) {
 	if ib.Hidden != 6 {
 		t.Fatalf("setup: the live iceberg holds %d in reserve, want 6", ib.Hidden)
 	}
-	if _, err := w.AppendIceberg(ib); err != nil {
+	if _, err := w.AppendIceberg(time.Time{}, ib); err != nil {
 		t.Fatalf("AppendIceberg: %v", err)
 	}
 	live.ProcessIceberg(ib)
@@ -169,7 +170,7 @@ func TestSnapshotRecoveryKeepsAnIcebergsReserve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewIcebergOrder: %v", err)
 	}
-	if _, err := w.AppendIceberg(ib); err != nil {
+	if _, err := w.AppendIceberg(time.Time{}, ib); err != nil {
 		t.Fatalf("AppendIceberg: %v", err)
 	}
 	e.ProcessIceberg(ib)

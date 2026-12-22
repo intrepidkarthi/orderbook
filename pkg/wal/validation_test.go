@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 )
@@ -234,7 +235,7 @@ func TestAnEmptySetIsNotAnError(t *testing.T) {
 			if w.Seq() != 0 {
 				t.Errorf("resumed at seq %d, want 0", w.Seq())
 			}
-			if _, err := w.AppendSubmit(mustOrder(t, "u", 1000, 1)); err != nil {
+			if _, err := w.AppendSubmit(time.Time{}, mustOrder(t, "u", 1000, 1)); err != nil {
 				t.Fatalf("AppendSubmit: %v", err)
 			}
 			if err := w.Close(); err != nil {

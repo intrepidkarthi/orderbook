@@ -3,6 +3,7 @@ package wal
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -56,7 +57,7 @@ func drive(t *testing.T, w *Writer, e *matching.Engine, orders []*types.Order) i
 	t.Helper()
 	var lastApplied int64
 	for _, o := range orders {
-		seq, err := w.AppendSubmit(o)
+		seq, err := w.AppendSubmit(time.Time{}, o)
 		if err != nil {
 			t.Fatalf("AppendSubmit: %v", err)
 		}

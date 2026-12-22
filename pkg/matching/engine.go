@@ -719,6 +719,14 @@ func (e *Engine) instant() time.Time {
 	return e.clock().UTC()
 }
 
+// pinNow reads the clock and pins what it read, returning it: the Runner's one clock
+// read per command.
+func (e *Engine) pinNow() time.Time {
+	e.pinned = time.Time{}
+	e.pinned = e.instant()
+	return e.pinned
+}
+
 // SetInstant pins the time the engine decides at: until it is cleared with the zero
 // time, every clock read returns t. A Runner pins one instant per command and records
 // it; wal.Restore pins each record's instant before applying it. An embedder driving an
@@ -731,6 +739,9 @@ func (e *Engine) SetInstant(t time.Time) { e.pinned = t.UTC() }
 // on intake; this is the safety net for any path that reaches a fill without one,
 // so a missing stamp is a clock read rather than a zero time.
 func (e *Engine) commandNow() time.Time {
+	if !e.pinned.IsZero() {
+		return e.pinned
+	}
 	if e.now.IsZero() {
 		e.now = e.instant()
 	}
