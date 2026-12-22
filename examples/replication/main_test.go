@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -872,5 +873,69 @@ func TestDrillD10_AnAuctionReplicatesAndSurvivesPromotion(t *testing.T) {
 	}
 	if snap.Digest() != want {
 		t.Errorf("promoted book is not the replicated book:\n  promoted %s\n  control  %s", snap.Digest(), want)
+	}
+}
+
+// TestDrillD12_AFollowerOnAnotherClockAgrees — docs/COMMAND-TIME.md, deliverable 8.
+//
+// A follower applies the primary's records against its own clock, and before the
+// records carried their instant it decided anything that compares against "now" again,
+// on that clock. Here the two clocks are months apart: the primary runs on a fixed
+// morning in July, the follower on the real one. A GTD sell trades on the primary well
+// inside its deadline; on the follower, replayed after the deadline by the follower's
+// clock, it used to be refused, its trade vanished and the buy that took it rested
+// instead. With the instant in the record the follower decides at the primary's
+// instant and holds the primary's digest.
+func TestDrillD12_AFollowerOnAnotherClockAgrees(t *testing.T) {
+	start := time.Date(2026, 7, 31, 9, 0, 0, 0, time.UTC)
+	var ns atomic.Int64
+	ns.Store(start.UnixNano())
+	clock := func() time.Time { return time.Unix(0, ns.Load()).UTC() }
+
+	cfg := matching.DefaultConfig("BTC-USD")
+	cfg.Clock = clock
+	p, err := NewPrimaryFor(cfg, filepath.Join(t.TempDir(), "primary.wal"), "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("NewPrimaryFor: %v", err)
+	}
+	defer p.Close()
+	f, err := StartFollower("BTC-USD", p.Addr()) // the real clock: months after the primary's
+	if err != nil {
+		t.Fatalf("StartFollower: %v", err)
+	}
+	waitBootstrapped(t, f)
+
+	order := func(user string, side types.Side, price, qty int64, tif types.TimeInForce, expires time.Time) *types.Order {
+		o, err := types.NewOrder(user, "BTC-USD", side, types.OrderTypeLimit, price, qty, tif)
+		if err != nil {
+			t.Fatalf("NewOrder: %v", err)
+		}
+		o.ExpiresAt = expires
+		return o
+	}
+	if res := p.Runner.Process(order("mm", types.SideSell, 100, 10, types.TIFGoodTillDate, start.Add(30*time.Minute))); res.RejectionReason != nil {
+		t.Fatalf("primary refused the GTD sell: %v", res.RejectionReason)
+	}
+	ns.Add(int64(time.Minute))
+	if res := p.Runner.Process(order("taker", types.SideBuy, 100, 4, types.TIFGoodTillCancel, time.Time{})); len(res.Trades) != 1 {
+		t.Fatalf("primary: the buy made %d trades, want 1", len(res.Trades))
+	}
+	ns.Add(int64(time.Minute))
+	p.Runner.Process(order("bidder", types.SideBuy, 99, 5, types.TIFGoodTillCancel, time.Time{}))
+
+	const n = 3
+	if err := f.WaitApplied(n, 10*time.Second); err != nil {
+		t.Fatalf("follower never caught up: %v", err)
+	}
+	snap, err := p.Runner.Checkpoint()
+	if err != nil {
+		t.Fatalf("Checkpoint: %v", err)
+	}
+	got, err := f.Digest()
+	if err != nil {
+		t.Fatalf("Digest: %v", err)
+	}
+	if want := snap.Digest(); got != want {
+		t.Errorf("a follower on another clock diverged from the primary:\n  follower %s\n  primary  %s", got, want)
 	}
 }

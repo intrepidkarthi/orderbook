@@ -1,6 +1,6 @@
 # Replication — Proving the HA Seams
 
-Status: **implemented** — `examples/replication` + **thirteen drills** in CI (D1–D10,
+Status: **implemented** — `examples/replication` + **fifteen drills** in CI (D1–D12,
 including a D3 and a D8 negative control); written as a spec before any code existed,
 and §8 records what building it actually found ·
 Author: Karthikeyan NG · Last updated: 2026-08-17
@@ -214,6 +214,12 @@ deliberately broken code before it counts:
   reason: dropping the phase on the wire leaves the follower in `StateOpen`, which is
   both the zero value and the phase the drill expects — so the state assertion stays
   silent and only the digest fails (JOURNAL-COMPLETENESS §8.6).
+- **D12 — A follower on another clock agrees.** The primary runs on a fixed morning in
+  July and the follower on the real clock, months later. A GTD sell trades on the
+  primary inside its deadline; the follower holds the primary's digest. Before
+  [COMMAND-TIME.md](COMMAND-TIME.md) the follower re-decided the deadline against its
+  own clock, refused the sell, lost its trade and rested the buy that took it. With the
+  replay pin removed from `restoreEntry`, this drill fails exactly that way.
 
 ## 7. Deliverables
 

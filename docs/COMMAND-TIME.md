@@ -337,3 +337,14 @@ it keeps the recorded one and checks it against the pinned instant.
 `main`, yesterday's order resting with tomorrow's deadline. Live decisions do not
 change, so the corpus does not either; the replay change ships under version 5 with
 step 6.
+
+### 9.8 Step 8: drill D12
+
+D8 is taken, so the drill is D12 (`TestDrillD12_AFollowerOnAnotherClockAgrees`). The
+spec asked for a follower that falls behind past a deadline; the sharper case turned
+out to need no lag at all. A follower decides against its own clock, so a primary and
+follower whose clocks merely *disagree* diverged before this slice, with every record
+delivered on time. The primary runs on a fixed July morning, the follower on the real
+clock; a GTD sell trades on the primary and the follower holds its digest. With the
+pin removed from `restoreEntry` it diverges. Ten runs under `GOMAXPROCS=2 -cpu 1,2`
+pass.
