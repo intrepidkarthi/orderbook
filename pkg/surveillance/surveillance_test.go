@@ -290,6 +290,16 @@ func TestDetectorsForgetFullyFilledOrders(t *testing.T) {
 		}
 	})
 
+	t.Run("quote-fading", func(t *testing.T) {
+		d := NewQuoteFadingDetector(QuoteFadingConfig{NearTicks: 1, Lookback: 3, Window: 100, MinFades: 3, MaxFillRatio: 0.2})
+		d.Observe(placed(1, "maker", 1, 2))
+		d.Observe(placed(2, "taker", 2, 2))
+		d.Observe(trade(3, 1, 2, 2))
+		if n := len(d.live); n != 0 {
+			t.Errorf("QuoteFadingDetector.live holds %d entries after both orders filled, want 0", n)
+		}
+	})
+
 	t.Run("pinging", func(t *testing.T) {
 		d := NewPingingDetector(PingingConfig{MaxSize: 5, MaxLifetime: 3, Window: 100, MinCount: 3})
 		d.Observe(placed(1, "maker", 1, 2))
@@ -336,5 +346,105 @@ func TestAFilledOrderCancelledLaterRaisesNothing(t *testing.T) {
 	p.Observe(trade(2, 1, 99, 2))
 	if alerts := p.Observe(cancelled(3, "u", 1)); len(alerts) != 0 {
 		t.Errorf("a filled tiny order's late cancel was counted as a ping: %+v", alerts)
+	}
+}
+
+func placedAt(seq uint64, user string, id, size, price int64) Event {
+	return Event{Kind: OrderPlaced, Seq: seq, UserID: user, OrderID: id, Side: types.SideBuy, Quantity: size, Price: price}
+}
+
+func fadeDet(cfg QuoteFadingConfig) *QuoteFadingDetector {
+	return NewQuoteFadingDetector(cfg)
+}
+
+func TestQuoteFading_FlagsRepeatedFades(t *testing.T) {
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 3, Window: 200, MinFades: 2, MaxFillRatio: 0.2})
+	d.Observe(placedAt(1, "fader", 1, 10, 100))
+	d.Observe(placedAt(2, "fader", 2, 10, 100))
+	d.Observe(placedAt(3, "fader", 3, 10, 100))
+
+	d.Observe(tradeAt(4, 99, 98, 1, 101))                      // a print one tick from the resting quotes
+	if a := d.Observe(cancelled(5, "fader", 1)); len(a) != 0 { // fade 1, at the limit
+		t.Fatalf("first fade should stay under MinFades, got %+v", a)
+	}
+
+	d.Observe(placedAt(6, "fader", 4, 10, 100))
+	d.Observe(tradeAt(7, 99, 98, 1, 100))                      // a print at the quotes
+	if a := d.Observe(cancelled(8, "fader", 2)); len(a) != 0 { // fade 2, at the limit
+		t.Fatalf("second fade should stay at MinFades, got %+v", a)
+	}
+
+	d.Observe(placedAt(9, "fader", 5, 10, 100))
+	d.Observe(tradeAt(10, 99, 98, 1, 101))
+	last := d.Observe(cancelled(11, "fader", 3)) // fade 3 > MinFades, and nothing filled
+	if len(last) != 1 || last[0].Kind != "quote_fading" || last[0].UserID != "fader" {
+		t.Fatalf("expected one quote_fading alert, got %+v", last)
+	}
+}
+
+func TestQuoteFading_QuietForAMarketMaker(t *testing.T) {
+	// The same cancel-right-after-a-print pattern, but the quotes keep filling:
+	// nine lots of every ten trade before the rest is pulled. That is a market
+	// maker, and the fill ratio is what says so.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 3, Window: 200, MinFades: 1, MaxFillRatio: 0.5})
+	for i := int64(1); i <= 3; i++ {
+		seq := uint64(i * 3)
+		d.Observe(placedAt(seq, "mm", i, 10, 100))
+		d.Observe(tradeAt(seq+1, i, 99, 9, 100))
+		if a := d.Observe(cancelled(seq+2, "mm", i)); len(a) != 0 {
+			t.Fatalf("a market maker was flagged as fading: %+v", a)
+		}
+	}
+}
+
+func TestQuoteFading_IgnoresFarCancels(t *testing.T) {
+	// Prints ten ticks away from the quotes are not an approach, so the cancels
+	// that follow are ordinary ones.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 5, Window: 200, MinFades: 0, MaxFillRatio: 0.5})
+	for i := int64(1); i <= 3; i++ {
+		seq := uint64(i * 3)
+		d.Observe(placedAt(seq, "u", i, 10, 100))
+		d.Observe(tradeAt(seq+1, 99, 98, 1, 110))
+		if a := d.Observe(cancelled(seq+2, "u", i)); len(a) != 0 {
+			t.Fatalf("a cancel after a far print was flagged: %+v", a)
+		}
+	}
+}
+
+func TestQuoteFading_IgnoresLateCancels(t *testing.T) {
+	// The print came close, but the cancel lands long after it: nothing was pulled
+	// out of the way of that trade.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 5, Window: 200, MinFades: 0, MaxFillRatio: 0.5})
+	d.Observe(placedAt(1, "u", 1, 10, 100))
+	d.Observe(tradeAt(2, 99, 98, 1, 100))
+	if a := d.Observe(cancelled(20, "u", 1)); len(a) != 0 {
+		t.Fatalf("a cancel 18 events after the print was flagged: %+v", a)
+	}
+}
+
+func TestQuoteFading_PrunesStaleFills(t *testing.T) {
+	// One fill early on, then nothing but fades. The old fill is outside the window,
+	// so it must not keep the account's ratio above MaxFillRatio: this is the case
+	// the detector exists for.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 3, Window: 50, MinFades: 0, MaxFillRatio: 0.5})
+	d.Observe(placedAt(1, "u", 1, 10, 100))
+	d.Observe(tradeAt(2, 1, 99, 100, 100)) // the order fills, 100 lots, long ago
+
+	d.Observe(placedAt(200, "u", 2, 10, 100)) // well past the window: prunes the placement
+	d.Observe(tradeAt(201, 99, 98, 1, 100))
+	if a := d.Observe(cancelled(202, "u", 2)); len(a) != 1 || a[0].Kind != "quote_fading" {
+		t.Fatalf("a fade with only an out-of-window fill was not flagged: %+v", a)
+	}
+}
+
+func TestQuoteFading_KeepsOnlyTheWindow(t *testing.T) {
+	// Placements and fills are pruned as they are appended, so an account that never
+	// fades cannot grow this detector's state for the venue's lifetime.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 1, Lookback: 3, Window: 10, MinFades: 0, MaxFillRatio: 0.5})
+	for i := int64(1); i <= 200; i++ {
+		d.Observe(placedAt(uint64(i), "u", i, 10, 100))
+	}
+	if n := len(d.placed["u"]); n > 11 {
+		t.Errorf("placed lots kept %d records for a 10-event window", n)
 	}
 }

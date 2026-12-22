@@ -918,6 +918,7 @@ surveillance.(*Monitor).Alerts() []Alert
 surveillance.(*Monitor).Observe(e Event) []Alert
 surveillance.(*OTRDetector).Observe(e Event) []Alert
 surveillance.(*PingingDetector).Observe(e Event) []Alert
+surveillance.(*QuoteFadingDetector).Observe(e Event) []Alert
 surveillance.(*RampingDetector).Observe(e Event) []Alert
 surveillance.(*RateLimiter).Observe(e Event) []Alert
 surveillance.(*SpoofDetector).Observe(e Event) []Alert
@@ -954,6 +955,7 @@ surveillance.NewCrossBookMonitor(cfg CrossBookConfig, build func() []Detector) *
 surveillance.NewMonitor(detectors ...Detector) *Monitor
 surveillance.NewOTRDetector(cfg OTRConfig) *OTRDetector
 surveillance.NewPingingDetector(cfg PingingConfig) *PingingDetector
+surveillance.NewQuoteFadingDetector(cfg QuoteFadingConfig) *QuoteFadingDetector
 surveillance.NewRampingDetector(cfg RampingConfig) *RampingDetector
 surveillance.NewRateLimiter(cfg RateConfig) *RateLimiter
 surveillance.NewSpoofDetector(cfg SpoofConfig) *SpoofDetector
@@ -970,6 +972,13 @@ surveillance.PingingConfig.MaxSize int64
 surveillance.PingingConfig.MinCount int
 surveillance.PingingConfig.Window uint64
 surveillance.PingingDetector struct
+surveillance.QuoteFadingConfig struct
+surveillance.QuoteFadingConfig.Lookback uint64
+surveillance.QuoteFadingConfig.MaxFillRatio float64
+surveillance.QuoteFadingConfig.MinFades int
+surveillance.QuoteFadingConfig.NearTicks int64
+surveillance.QuoteFadingConfig.Window uint64
+surveillance.QuoteFadingDetector struct
 surveillance.RampingConfig struct
 surveillance.RampingConfig.MinMoveTicks int64
 surveillance.RampingConfig.MinTrades int
