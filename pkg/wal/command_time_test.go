@@ -88,6 +88,36 @@ func TestGTDTradeSurvivesReplayAfterItsDeadline(t *testing.T) {
 	}
 }
 
+// TestDayDeadlineReplaysFromTheRecord is COMMAND-TIME defect 3. A DAY order's
+// deadline is the session close it was accepted in. Replayed the next morning, under a
+// SessionClose that now answers with the next close, it must keep yesterday's deadline
+// and be gone, not come back alive until tonight.
+func TestDayDeadlineReplaysFromTheRecord(t *testing.T) {
+	today := commandTimeStart.Add(8 * time.Hour)
+	tomorrow := today.Add(24 * time.Hour)
+	clk := newStepClock(commandTimeStart)
+
+	cfg := tapeCfg()
+	cfg.Clock = clk.now
+	cfg.SessionClose = func() time.Time { return today }
+	recoverCfg := cfg
+	recoverCfg.SessionClose = func() time.Time { return tomorrow }
+
+	var dayID int64
+	_, _, eng := liveThenRecover(t, cfg, recoverCfg, func(r *matching.Runner) {
+		res := r.Process(commandTimeOrder(t, "mm", types.SideBuy, 99, 10, types.TIFDay, time.Time{}))
+		if res.RejectionReason != nil {
+			t.Fatalf("live: DAY order rejected: %v", res.RejectionReason)
+		}
+		dayID = res.Order.ID
+		clk.set(tomorrow.Add(-9 * time.Hour)) // next morning, before the next close
+	})
+	eng.ExpireDue()
+	if o, ok := eng.Book().Get(dayID); ok {
+		t.Errorf("yesterday's DAY order is resting after recovery, deadline %s", o.ExpiresAt)
+	}
+}
+
 // TestReduceAfterAnUnloggedExpiryReplays is COMMAND-TIME §4.4. The ticker that expires
 // orders between commands is not journalled. Live, it expires a GTD order and a Reduce
 // on that order then finds nothing. Replayed, the Reduce must find nothing too, which

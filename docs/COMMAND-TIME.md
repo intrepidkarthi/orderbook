@@ -326,3 +326,14 @@ The deadline in that case is tuned to the stepping clock: accepted from 129 ms,
 expiring later as it grows. 132 ms leaves three reads of margin after the `Submit` and
 expires three commands before the `Reduce`. The bench gate's two digests moved with
 the version (`BENCHGATE_UPDATE=1`).
+
+### 9.7 Step 7: a DAY order's deadline in its record
+
+The Runner's `stampDayDeadlines` resolves every DAY order a command carries from
+`SessionClose` before `logCommand`, so the record holds the deadline. Live,
+`resolveExpiry` resolves it again from the same `SessionClose` and agrees; replaying,
+it keeps the recorded one and checks it against the pinned instant.
+`TestDayDeadlineReplaysFromTheRecord` passes; with the stamp removed it fails as on
+`main`, yesterday's order resting with tomorrow's deadline. Live decisions do not
+change, so the corpus does not either; the replay change ships under version 5 with
+step 6.

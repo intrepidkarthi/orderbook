@@ -33,6 +33,11 @@ versions may include breaking changes).
   snapshot and was not rebuilt, so a GTD or DAY order restored from a checkpoint rested
   until someone cancelled it. It is rebuilt from the restored orders, so existing
   snapshots restore with their deadlines. Equal deadlines now expire in order-id order.
+- **A DAY order's deadline is in its record.** It was resolved from `SessionClose`
+  after the record was written, so replay asked `SessionClose` again: an embedder
+  whose `SessionClose` answers with the next close brought yesterday's DAY orders back
+  alive until tonight. `cmd/obgw` does not set `SessionClose` and refuses DAY orders,
+  so only library embedders were exposed.
 - **`CancelAllForUser` cancels trailing stops in id order**, so its events come out the
   same on every run; it ranged over a map.
 

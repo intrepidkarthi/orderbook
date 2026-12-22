@@ -75,6 +75,17 @@ func (q *expiryQueue) Pop() any {
 func (e *Engine) resolveExpiry(o *types.Order) error {
 	switch o.TimeInForce {
 	case types.TIFDay:
+		// Replayed, a DAY order carries the deadline it was given live: the Runner
+		// resolves it before the record is written (stampDayDeadline). Asking
+		// SessionClose again at replay time gave yesterday's orders today's close
+		// (docs/COMMAND-TIME.md defect 3).
+		if e.replaying && !o.ExpiresAt.IsZero() {
+			if !o.ExpiresAt.After(e.commandNow()) {
+				return types.ErrInvalidExpiry
+			}
+			o.ExpiresAt = o.ExpiresAt.UTC()
+			break
+		}
 		if e.config.SessionClose == nil {
 			return types.ErrNoSessionClose
 		}
@@ -144,6 +155,19 @@ func (e *Engine) expireDue() {
 		e.emitCancelReason(o, types.ErrOrderExpired)
 	}
 	e.flushPending()
+}
+
+// stampDayDeadline resolves a DAY order's deadline from the session close before its
+// command is logged, so the record carries the deadline the order is then accepted
+// with. Live, resolveExpiry resolves it again from the same SessionClose and gets the
+// same answer; replayed, it keeps this one (docs/COMMAND-TIME.md §4.5).
+func (e *Engine) stampDayDeadline(o *types.Order) {
+	if o == nil || o.TimeInForce != types.TIFDay || !o.ExpiresAt.IsZero() || e.config.SessionClose == nil {
+		return
+	}
+	if close := e.config.SessionClose(); !close.IsZero() {
+		o.ExpiresAt = close.UTC()
+	}
 }
 
 // expireFirst expires due orders at the command's instant. Every mutating entry

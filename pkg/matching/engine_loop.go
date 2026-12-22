@@ -288,6 +288,7 @@ func (r *Runner) dispatch(cmd command) {
 		}
 		cmd.cancelID = id
 	}
+	r.stampDayDeadlines(cmd)
 	r.logCommand(cmd, at)
 	if r.observe != nil {
 		logged = int64(time.Since(r.epoch))
@@ -376,6 +377,32 @@ func safeResolve(fn func() (int64, bool)) (id int64, ok bool, panicked any) {
 	}()
 	id, ok = fn()
 	return id, ok, nil
+}
+
+// stampDayDeadlines gives every DAY order a command carries its deadline before the
+// command is logged, so replay does not have to ask SessionClose again.
+func (r *Runner) stampDayDeadlines(cmd command) {
+	e := r.engine
+	e.stampDayDeadline(cmd.order)
+	e.stampDayDeadline(cmd.replace)
+	if cmd.stop != nil {
+		e.stampDayDeadline(cmd.stop.Order)
+	}
+	if cmd.oco != nil {
+		e.stampDayDeadline(cmd.oco.Primary)
+		if cmd.oco.Stop != nil {
+			e.stampDayDeadline(cmd.oco.Stop.Order)
+		}
+	}
+	if cmd.iceberg != nil {
+		e.stampDayDeadline(cmd.iceberg.Order)
+	}
+	if cmd.pegged != nil {
+		e.stampDayDeadline(cmd.pegged.Order)
+	}
+	if cmd.trailing != nil {
+		e.stampDayDeadline(cmd.trailing.Order)
+	}
 }
 
 // logCommand writes a mutating command to the log before it is applied, and
