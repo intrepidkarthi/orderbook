@@ -141,7 +141,7 @@ orderbook/
 │   │                          snapshots, pre-trade risk & anti-manipulation controls
 │   ├── wal/                    durable write-ahead log + snapshot persistence + recovery
 │   ├── auction/               uniform-price uncross + call-auction session (open/close)
-│   ├── surveillance/           spoofing, OTR, marking-the-close, ramping, pinging, cross-book
+│   ├── surveillance/           spoofing, OTR, marking-the-close, ramping, pinging, quote fading, cross-book
 │   ├── gateway/               enforcing edge controls: rate gate + taker speed bump
 │   ├── marketdata/             feed interfaces, L2/L3 replay, live capture
 │   ├── signals/                OFI, imbalance, delta, CVD, Kyle's lambda
@@ -205,7 +205,8 @@ signal → defense → core-or-layer). It splits four ways:
   tripwire), STP, feature-flagged order types, degraded states (halt / cancel-only),
   and randomized iceberg peaks. Full knob list in [CONFIG.md](CONFIG.md).
 - **Surveillance** (`pkg/surveillance`, alert-only): spoofing/layering,
-  order-to-trade ratio, marking-the-close, ramping, pinging, and a `CrossBookMonitor`
+  order-to-trade ratio, marking-the-close, ramping, pinging, quote fading, and a
+  `CrossBookMonitor`
   for cross-product abuse — fed off the engine's sequenced event stream.
 - **Gateway** (`pkg/gateway`, enforcing at the edge): a token-bucket rate gate that
   *rejects* (cancels never gated) and an asymmetric taker speed bump.

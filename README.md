@@ -289,7 +289,8 @@ gaps no library work can close, because they are properties of your deployment.
   dust caps, per-account order limits, minimum resting time, client-order-id
   idempotency, mark-price step **and** depth bounds, a self-output guardrail, and
   timed band-breach pauses — plus a market-abuse surveillance suite (spoofing,
-  order-to-trade ratio, marking-the-close, ramping, pinging, cross-book), an
+  order-to-trade ratio, marking-the-close, ramping, pinging, quote fading,
+  cross-book), an
   enforcing per-account rate gate, an operator kill switch, and a
   uniform-price call auction. Each maps to a real case in
   [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md). The taker speed bump is an
@@ -518,7 +519,7 @@ web/ (React + TS)  ──▶  cmd/obwasm (Go → WASM)  ─┐
 | `pkg/wal` | checksummed write-ahead log, snapshots, recovery, and the replication tail |
 | `pkg/orderentry` | authentication, per-account streams with resume, and the naming index |
 | `pkg/gateway` | enforcing pre-trade admission: rate gate, speed-bump hook, audit |
-| `pkg/surveillance` | market-abuse detectors: spoofing, OTR, pinging, ramping, cross-book |
+| `pkg/surveillance` | market-abuse detectors: spoofing, OTR, pinging, ramping, quote fading, cross-book |
 | `pkg/auction` | uniform-price call auction with randomized close |
 
 ---
@@ -643,9 +644,8 @@ or discussion if you want to talk through an idea first.
 - **New `EventSink` kinds** — emit the reserved `Triggered` / `BookDelta` events.
 - **Tracing and structured logging** — `pkg/observability` covers metrics; spans
   across the gateway → queue → matcher → publisher path are not there.
-- **More surveillance** — a quote-fading detector, or a wash-trade detector keyed
-  on beneficial-ownership groups (the cross-account case the core can't see).
-- **More signals** — micro-price, VPIN, or a queue-position model in `pkg/signals`.
+- **More surveillance** — a wash-trade detector keyed on beneficial-ownership groups (the cross-account case the core can't see).
+- **More signals** — VPIN, or a queue-position model in `pkg/signals`.
 - **Performance work** — shared Go/C++/Rust benchmark tapes, alternative price-level structures, and end-to-end latency measurements. See [docs/PERFORMANCE-ROADMAP.md](docs/PERFORMANCE-ROADMAP.md).
 
 If the library is useful to you, a ⭐ helps other developers find it.

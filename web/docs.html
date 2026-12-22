@@ -239,7 +239,8 @@ types      (Order, Trade, iceberg, errors)</code></pre>
         match path): spoofing / layering, <b>order-to-trade ratio</b> (the strongest standing
         spoofing signal), <b>marking-the-close</b> aggressor dominance, <b>ramping</b> /
         momentum ignition, <b>pinging</b> (tiny rapid-cancel bursts probing hidden liquidity),
-        and a <b>cross-book</b> correlator that flags a user manipulating several correlated
+        <b>quote fading</b> (resting size pulled as a print reaches it, from an account whose
+        quotes rarely fill), and a <b>cross-book</b> correlator that flags a user manipulating several correlated
         products at once.</p>
 
         <h3>Circuit breakers &amp; degraded states</h3>
