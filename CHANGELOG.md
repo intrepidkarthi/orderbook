@@ -7,6 +7,8 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-22
+
 ### Added
 
 - **`signals.MicroPrice`**, the size-weighted mid at the touch (Stoikov's
@@ -27,6 +29,16 @@ versions may include breaking changes).
   [@me-harshil](https://github.com/me-harshil) in
   [#30](https://github.com/intrepidkarthi/orderbook/pull/30), closing
   [#3](https://github.com/intrepidkarthi/orderbook/issues/3).
+
+### Fixed
+
+- **`go test ./...` on a small machine.** `pkg/matching`'s zero-alloc gate ran two
+  benchmarks for a second each and peaked at 2.6 GB, enough to be OOM-killed in a
+  contributor's environment; it now measures a fixed 10,000 steps (95 MB for the
+  package, the same 0-allocs bar). Replication drill D3 failed on a starved CPU by
+  crashing the primary before the follower held a prefix; it now waits for one.
+  Both were reported in [#30](https://github.com/intrepidkarthi/orderbook/pull/30).
+  Tests only; the library is unchanged.
 
 ## [0.30.1] - 2026-12-16
 
@@ -3832,7 +3844,8 @@ trailing), GTC/IOC/FOK, self-trade prevention, a price-band circuit breaker, FIF
 and pro-rata allocation, L1/L2/L3 market data, a surveillance starter kit, and a
 market-microstructure research harness with a WebAssembly demo.
 
-[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.1...HEAD
+[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.28.0...v0.29.0
