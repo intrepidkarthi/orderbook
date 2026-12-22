@@ -15,6 +15,18 @@ versions may include breaking changes).
   [@me-harshil](https://github.com/me-harshil) in
   [#29](https://github.com/intrepidkarthi/orderbook/pull/29), closing
   [#2](https://github.com/intrepidkarthi/orderbook/issues/2).
+- **The quote-fading detector in `pkg/surveillance`**
+  (`surveillance.QuoteFadingDetector`). It flags an account whose resting orders are
+  pulled just as a print reaches their price, and stays quiet while that account's
+  quotes are actually filling: a market maker cancels after prints all day, so the
+  fill ratio is what separates it from a fader. Per-order state goes through the same
+  `openSizes` helper the other detectors use, and per-account lot totals are pruned
+  to the window, so an account that never fades cannot grow the detector's state and
+  an old fill cannot mask a fade. Alert-only: nothing under `pkg/matching` changes,
+  and `SemanticsVersion` is untouched. Contributed by
+  [@me-harshil](https://github.com/me-harshil) in
+  [#30](https://github.com/intrepidkarthi/orderbook/pull/30), closing
+  [#3](https://github.com/intrepidkarthi/orderbook/issues/3).
 
 ## [0.30.1] - 2026-12-16
 
