@@ -422,6 +422,21 @@ func TestQuoteFading_IgnoresLateCancels(t *testing.T) {
 	}
 }
 
+func TestQuoteFading_PrunesStaleFills(t *testing.T) {
+	// One fill early on, then nothing but fades. The old fill is outside the window,
+	// so it must not keep the account's ratio above MaxFillRatio: this is the case
+	// the detector exists for.
+	d := fadeDet(QuoteFadingConfig{NearTicks: 2, Lookback: 3, Window: 50, MinFades: 0, MaxFillRatio: 0.5})
+	d.Observe(placedAt(1, "u", 1, 10, 100))
+	d.Observe(tradeAt(2, 1, 99, 100, 100)) // the order fills, 100 lots, long ago
+
+	d.Observe(placedAt(200, "u", 2, 10, 100)) // well past the window: prunes the placement
+	d.Observe(tradeAt(201, 99, 98, 1, 100))
+	if a := d.Observe(cancelled(202, "u", 2)); len(a) != 1 || a[0].Kind != "quote_fading" {
+		t.Fatalf("a fade with only an out-of-window fill was not flagged: %+v", a)
+	}
+}
+
 func TestQuoteFading_KeepsOnlyTheWindow(t *testing.T) {
 	// Placements and fills are pruned as they are appended, so an account that never
 	// fades cannot grow this detector's state for the venue's lifetime.
