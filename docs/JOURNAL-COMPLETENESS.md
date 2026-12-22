@@ -36,6 +36,9 @@ Companion documents:
 - [`BOUNDED-RECOVERY.md`](BOUNDED-RECOVERY.md) and [`LOG-ROTATION.md`](LOG-ROTATION.md)
   — the two slices that made the log operationally bounded. They bounded what recovery
   *reads*. This one is about what recovery *has to read and does not have*.
+- [`COMMAND-TIME.md`](COMMAND-TIME.md) — the next unit down. Every mutating command is
+  in the log; this found that a record also needs *when* its command was decided, or
+  replay decides again against a different clock.
 
 ---
 

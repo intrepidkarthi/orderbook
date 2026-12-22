@@ -1,6 +1,8 @@
 package wal
 
 import (
+	"bytes"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -138,5 +140,52 @@ func TestReduceAfterAnUnloggedExpiryReplays(t *testing.T) {
 	})
 	if live != recovered {
 		t.Errorf("a Reduce after an unlogged expiry replayed differently\n  live      %s\n  recovered %s", live, recovered)
+	}
+}
+
+// TestARecordWithoutAnInstantReplaysAsBefore is COMMAND-TIME §7's "old logs". A record
+// written with the zero instant has no "at" field, byte for byte the format every
+// earlier build wrote, and replays against the clock exactly as those logs always did.
+func TestARecordWithoutAnInstantReplaysAsBefore(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.wal")
+	w, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	cfg := tapeCfg()
+	live := matching.NewEngine(cfg)
+	for i, o := range []*types.Order{
+		commandTimeOrder(t, "mm", types.SideSell, 100, 10, types.TIFGoodTillCancel, time.Time{}),
+		commandTimeOrder(t, "taker", types.SideBuy, 100, 4, types.TIFGoodTillCancel, time.Time{}),
+	} {
+		if _, err := w.AppendSubmit(time.Time{}, o); err != nil {
+			t.Fatalf("AppendSubmit %d: %v", i, err)
+		}
+		live.Process(o)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if bytes.Contains(raw, []byte(`"at":`)) {
+		t.Error(`a record written with no instant carries an "at" field; it is not the old format`)
+	}
+	entries, err := ReadAll(path)
+	if err != nil {
+		t.Fatalf("ReadAll: %v", err)
+	}
+	for _, e := range entries {
+		if e.At != 0 {
+			t.Errorf("record %d decoded with At=%d, want 0", e.Seq, e.At)
+		}
+	}
+	rec := matching.NewEngine(cfg)
+	Restore(rec, entries)
+	if got, want := tapeDigest(t, rec), tapeDigest(t, live); got != want {
+		t.Errorf("a log with no instants replayed differently:\n  live      %s\n  recovered %s", want, got)
 	}
 }

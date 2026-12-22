@@ -1,6 +1,7 @@
 # Command Time — The Instant a Command Was Decided At, Kept in the Log
 
-Status: **spec — no code yet** · Author: Karthikeyan NG · Last updated: 2026-12-22
+Status: **implemented** — written as a spec before any code; §9 records what building it
+found · Author: Karthikeyan NG · Last updated: 2026-12-22
 
 Companion documents:
 - [`JOURNAL-COMPLETENESS.md`](JOURNAL-COMPLETENESS.md) — every mutating command is in
@@ -348,3 +349,20 @@ delivered on time. The primary runs on a fixed July morning, the follower on the
 clock; a GTD sell trades on the primary and the follower holds its digest. With the
 pin removed from `restoreEntry` it diverges. Ten runs under `GOMAXPROCS=2 -cpu 1,2`
 pass.
+
+### 9.9 Step 9: old logs, and the documents
+
+§7 promised a replay of a log in the earlier format. A record written with the zero
+instant omits `at`, which is byte for byte what every earlier build wrote, so
+`TestARecordWithoutAnInstantReplaysAsBefore` writes one, checks the file holds no
+`"at":` and every entry decodes with `At == 0`, and replays it to the live digest. The
+rest of the suite is a second witness: about seventy existing call sites now pass the
+zero instant and replay exactly as they did.
+
+`COMPATIBILITY.md` records the `CommandLog` break as the second time that rule was
+paid knowingly; `PRODUCTION-READINESS.md`'s "Recovery is exact" row says what it now
+covers; `JOURNAL-COMPLETENESS.md` points here; `REPLICATION.md` lists D12.
+
+Still out of scope, as §8 says: removing the replay bypasses for `MinRestingTime` and
+the band-breach pause, and the digest's timestamp normalisation. Both are now
+removable, and neither is removed here.

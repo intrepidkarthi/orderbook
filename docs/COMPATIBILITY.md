@@ -54,7 +54,11 @@ Concretely, on covered packages, these are breaking and require a major bump:
   would have broken nobody and would have let an implementer drop phase records by
   omission, which is the durability hole the change existed to close. Recorded here
   because it is the first time this rule has been consulted and then deliberately
-  paid: see [`JOURNAL-COMPLETENESS.md`](JOURNAL-COMPLETENESS.md) §4.2.
+  paid: see [`JOURNAL-COMPLETENESS.md`](JOURNAL-COMPLETENESS.md) §4.2. It was paid a
+  second time when every one of the sixteen methods gained a first parameter, the
+  command's instant, for the same reason: an optional `TimedLog` would have let an
+  implementer drop the instant by omission, which is the replay divergence the change
+  existed to close ([`COMMAND-TIME.md`](COMMAND-TIME.md) §4.3).
 - Tightening what a function accepts. `Shards` began refusing a second symbol
   without a manifest in v0.22.0 — no signature changed and existing callers broke.
 
