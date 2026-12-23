@@ -363,6 +363,7 @@ type Engine struct {
 	stopBook      *orderbook.StopBook
 	icebergOrders map[int64]*types.IcebergOrder
 	ocoByOrderID  map[int64]*types.OCOOrder // both legs' ids map to the pair
+	fokMakers     map[int64]*types.Order    // reused by every fill-or-kill walk; see fokMakerMap
 	trailingStops map[int64]*types.TrailingStop
 	// expiries schedules TIFDay and TIFGoodTillDate deadlines. See expiry.go.
 	expiries expiryQueue
@@ -734,6 +735,22 @@ func (e *Engine) pinNow() time.Time {
 //
 // Single-writer: call from the engine's goroutine.
 func (e *Engine) SetInstant(t time.Time) { e.pinned = t.UTC() }
+
+// fokMakerMap returns the engine's one fill-or-kill maker map, emptied. A walk for a
+// fill-or-kill order records every maker it trades against so a failed order can be
+// reversed, and each such walk used to allocate a map for it: about a thousand
+// allocations per replay of the bench tape (docs/BOOK-INDEX.md §1). One map is enough
+// because its whole lifetime is a single settle call: the walk fills it, the reversal
+// in settle reads it, and stop cascades, the only way to start another walk, run after
+// settle returns.
+func (e *Engine) fokMakerMap() map[int64]*types.Order {
+	if e.fokMakers == nil {
+		e.fokMakers = make(map[int64]*types.Order)
+	} else {
+		clear(e.fokMakers)
+	}
+	return e.fokMakers
+}
 
 // commandNow returns the timestamp for the command in progress. nextID stamps it
 // on intake; this is the safety net for any path that reaches a fill without one,
@@ -1615,7 +1632,7 @@ func (e *Engine) match(taker *types.Order, dst []types.Trade) ([]types.Trade, ma
 		dst = e.executeTrade(taker, maker, maker.Price, qty, dst)
 		if trackMakers {
 			if makerOrders == nil {
-				makerOrders = make(map[int64]*types.Order)
+				makerOrders = e.fokMakerMap()
 			}
 			makerOrders[maker.ID] = maker
 		}
@@ -1984,7 +2001,7 @@ func (e *Engine) matchProRata(taker *types.Order, dst []types.Trade) ([]types.Tr
 					dst = e.executeTrade(taker, maker, price, a, dst)
 					if trackMakers {
 						if makerOrders == nil {
-							makerOrders = make(map[int64]*types.Order)
+							makerOrders = e.fokMakerMap()
 						}
 						makerOrders[maker.ID] = maker
 					}

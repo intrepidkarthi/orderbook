@@ -284,3 +284,15 @@ record of the design and its measurements, with the two bound branches. The engi
 index keeps Fibonacci hashing for every book. If a later design can give the engine's
 book its own index without touching the hashed path at all, §5.1 is the rule it is
 measured against, with §6.1's 1.01.
+
+## 7. The small candidates
+
+### 7.1 D: one fill-or-kill maker map (adopted)
+
+Every walk for a fill-or-kill order allocated a map of the makers it traded against, so
+a failed order could be reversed. The map's whole lifetime is one `settle` call —
+filled by the walk, read by the reversal, and no other walk can start before `settle`
+returns, because stop cascades run after it — so the engine now keeps one and clears
+it (`fokMakerMap`). On the bench tape: **9,055 → 8,049 allocations and 481 KB → 385 KB
+per replay**, measured deterministically by `-benchmem`. Allocation counts do not need
+the timing rules above: the gate checks them exactly.
