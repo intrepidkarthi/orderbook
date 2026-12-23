@@ -7,6 +7,8 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-23
+
 ### Changed
 
 - **Every mutating command expires due orders first** (`SemanticsVersion` 4 → 5,
@@ -3878,7 +3880,8 @@ trailing), GTC/IOC/FOK, self-trade prevention, a price-band circuit breaker, FIF
 and pro-rata allocation, L1/L2/L3 market data, a surveillance starter kit, and a
 market-microstructure research harness with a WebAssembly demo.
 
-[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.29.0...v0.30.0
