@@ -191,3 +191,59 @@ The same two as §3 and §4.1, against `main`, three dispatches each:
   the flag, so this checks that choosing the mode costs real flow nothing.
 
 Both pass, it merges. Either fails, it does not, and §6 says why.
+
+## 6. The design, measured (2026-12-23)
+
+Branch `book-index-dense`, head `97bf87b`, base `822d74a` (`main`).
+
+**`bench-gate.yml`, three dispatches**
+([51279517304](https://github.com/intrepidkarthi/orderbook/actions/runs/51279517304),
+[51279527498](https://github.com/intrepidkarthi/orderbook/actions/runs/51279527498),
+[51279538516](https://github.com/intrepidkarthi/orderbook/actions/runs/51279538516)),
+median ratios, allocations identical:
+
+| Benchmark | Run 1 (EPYC 9V45) | Run 2 (EPYC 9V74) | Run 3 (EPYC 7763) |
+|---|---:|---:|---:|
+| `TapeReplay/sink=nil` | **0.661** | **0.735** | **0.705** |
+| `Engine_MatchInto` | 0.956 | 0.990 | 0.995 |
+| `Engine_CancelReplaceInto` | 0.942 | 0.909 | 0.905 |
+| `OrderBook_LevelChurn` | 0.985 | 1.004 | 1.008 |
+| `OrderBook_CancelReplace` (not gated) | 0.911 | 1.009 | 1.088 |
+
+The first half of §5.1 passes: the tape replays 26–34% faster, every gated benchmark
+passes, and none fails.
+
+**`itch-ab.yml`, three dispatches**
+([51279549045](https://github.com/intrepidkarthi/orderbook/actions/runs/51279549045),
+[51279559456](https://github.com/intrepidkarthi/orderbook/actions/runs/51279559456),
+[51279570901](https://github.com/intrepidkarthi/orderbook/actions/runs/51279570901)):
+
+| Run | Base, ns/message | Head, ns/message | Median of 20 paired ratios | Range |
+|---|---:|---:|---:|---|
+| 1 | 4.20 | 4.25 | 1.005 | 0.849-1.139 |
+| 2 | 4.67 | 4.63 | 0.996 | 0.951-1.137 |
+| 3 | 3.94 | 3.94 | 1.004 | 0.961-1.061 |
+
+Identical books in every run. **The second half of §5.1 fails as written**: two runs
+of three are above 1.00, by 0.4% and 0.5%.
+
+### 6.1 The rule was set below what the measurement resolves; restated before new data
+
+The ITCH books do not set `DenseIDs`, so what this half measures is the cost of one
+predictable branch per index lookup. Every run's own paired ratios spread across
+roughly ±10%, and the three medians sit within 0.5% of 1.00 on both sides. A rule of
+"≤ 1.00 in all three" asks a no-cost change to come out *faster* than an unchanged
+path in every run, which a noisy measurement of equal things fails about seven times
+in eight. That is the rule's fault, and it is recorded here rather than quietly
+loosened, because changing a rule after seeing the data it judges is the thing these
+documents exist to stop.
+
+As in [`SNAPSHOT-COPY.md`](SNAPSHOT-COPY.md), the rule is restated in writing before
+any new data, and fresh dispatches decide:
+
+- **Restated rule:** three **new** `itch-ab.yml` dispatches, same arms. The design
+  merges if the median paired ratio is **≤ 1.01 in all three** and the books are
+  identical. A 1% allowance is the smallest that a measurement of two equal builds
+  passes reliably at this spread, and it is far below the 4–7% that §4.2 caught.
+- The six runs above are not reused: they decided the restatement, so they cannot also
+  decide the result.
