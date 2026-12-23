@@ -66,7 +66,7 @@ func (oi *orderIndex) setBuckets(b []*indexEntry) {
 }
 
 func (oi *orderIndex) index(key int64) uint64 {
-	return (uint64(key) * fibHash) >> oi.shift
+	return uint64(key) & (uint64(len(oi.buckets)) - 1) // BOOK-INDEX B-bound: throwaway, never merged
 }
 
 func (oi *orderIndex) get(key int64) (*node, bool) {
