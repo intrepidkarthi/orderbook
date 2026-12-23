@@ -641,7 +641,7 @@ or discussion if you want to talk through an idea first.
   in sync with source automatically.
 - **Protocol codecs** — a FIX / OUCH / SBE adapter package translating the wire ↔
   `types.Order` and the `EventSink` stream ↔ execution reports.
-- **New `EventSink` kinds** — emit the reserved `Triggered` / `BookDelta` events.
+- **New `EventSink` kinds** — `BookDelta` is declared and deliberately never emitted (see the note in `pkg/matching/event.go`); a new kind wants a consumer that needs it.
 - **Tracing and structured logging** — `pkg/observability` covers metrics; spans
   across the gateway → queue → matcher → publisher path are not there.
 - **More surveillance** — a wash-trade detector keyed on beneficial-ownership groups (the cross-account case the core can't see).
