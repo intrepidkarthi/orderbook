@@ -1,6 +1,6 @@
 # Book Index — Where a Replay Spends Its Time After COMMAND-TIME
 
-Status: **measuring — the prize is bounded on CI before any design** · Part of M11 in
+Status: **closed, not merged** — the dense index (§5) is 26–34% faster on the engine tape and failed the real-flow rule twice; the maintainer declined to accept the trade (§6.3) · Part of M11 in
 [`PERFORMANCE-ROADMAP.md`](PERFORMANCE-ROADMAP.md) · Author: Karthikeyan NG ·
 Last updated: 2026-12-23
 
@@ -276,3 +276,11 @@ Two ways the next attempt could remove the question rather than argue it: give t
 engine's book an index type of its own, chosen at construction, so the hashed path is
 byte-for-byte today's code and the real-flow check measures nothing changed; or accept
 the trade explicitly, in writing, as a decision with the numbers above attached.
+
+### 6.3 Decision (2026-12-23): not merged
+
+The maintainer declined to accept the trade. `book-index-dense` stays unmerged as the
+record of the design and its measurements, with the two bound branches. The engine's
+index keeps Fibonacci hashing for every book. If a later design can give the engine's
+book its own index without touching the hashed path at all, §5.1 is the rule it is
+measured against, with §6.1's 1.01.
