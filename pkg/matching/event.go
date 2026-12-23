@@ -4,8 +4,9 @@ import "github.com/intrepidkarthi/orderbook/pkg/types"
 
 // EventKind is the type of an emitted engine event. Accepted/Trade/Canceled/
 // Replaced form an ITCH-style add/execute/delete/modify stream that reconstructs
-// the L3 book; Rejected reports refused orders. Triggered and BookDelta are
-// reserved for future emission.
+// the L3 book; Rejected reports refused orders. Triggered announces that a stop or
+// trailing stop fired and is about to enter the book as a live order. BookDelta is
+// the one kind declared and deliberately never emitted; its note is below.
 //
 // The reconstruction claim is machine-checked on GENERATED input, which is the
 // load-bearing half of this sentence. TestDifferentialTape replays the stream into
