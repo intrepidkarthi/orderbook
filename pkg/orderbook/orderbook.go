@@ -245,7 +245,7 @@ func (ob *OrderBook) Add(order *types.Order) error {
 	ob.mu.Lock()
 	defer ob.mu.Unlock()
 
-	if order.ID != 0 {
+	if false && order.ID != 0 { // BOOK-INDEX A-bound: throwaway, never merged
 		if _, exists := ob.nodes.get(order.ID); exists {
 			return nil
 		}
