@@ -73,6 +73,59 @@ The real ITCH replay (`itch-ab.yml`) is run for a candidate that passes, before 
 design is adopted, because [`BOOK-LADDER.md`](BOOK-LADDER.md) §6.9 showed a synthetic
 tape can mislead about real flow.
 
-## 4. Results
+## 4. The bounds, measured (2026-12-23)
 
-*Filled in as the dispatches complete.*
+Three `bench-gate.yml` dispatches per branch in `compare` mode, base `49207e2`
+(`main`). Allocations and digests were identical in every run. Median ratios
+(head ÷ base):
+
+**A-bound** (`index-bound-nodup`, head `8119793`):
+[51270933614](https://github.com/intrepidkarthi/orderbook/actions/runs/51270933614),
+[51270943285](https://github.com/intrepidkarthi/orderbook/actions/runs/51270943285),
+[51270953154](https://github.com/intrepidkarthi/orderbook/actions/runs/51270953154)
+
+| Benchmark | Run 1 (EPYC 9V45) | Run 2 | Run 3 (EPYC 9V74) |
+|---|---:|---:|---:|
+| `TapeReplay/sink=nil` | 0.980 | 0.986 | 1.004 |
+| `Engine_MatchInto` | 1.001 | 0.979 | 0.989 |
+| `Engine_CancelReplaceInto` | 0.992 | 1.013 | 1.009 |
+| `OrderBook_LevelChurn` | 1.004 | 1.000 | 0.997 |
+
+**A fails the rule.** Removing the check entirely saves 0–2%. The M4 profile charged
+it 11% because it was the *first* touch of the bucket's cache line; without it, the
+`put` that follows takes the same miss. The check is not the cost; the miss is.
+
+**B-bound** (`index-bound-identity`):
+[51270962920](https://github.com/intrepidkarthi/orderbook/actions/runs/51270962920),
+[51270973212](https://github.com/intrepidkarthi/orderbook/actions/runs/51270973212),
+[51270983962](https://github.com/intrepidkarthi/orderbook/actions/runs/51270983962)
+
+| Benchmark | Run 1 (EPYC 7763) | Run 2 (EPYC 9V74) | Run 3 (EPYC 9V74) |
+|---|---:|---:|---:|
+| `TapeReplay/sink=nil` | **0.716** | **0.702** | **0.646** |
+| `Engine_MatchInto` | 0.954 | 1.003 | 0.987 |
+| `Engine_CancelReplaceInto` | 0.894 | 0.888 | 0.910 |
+| `OrderBook_LevelChurn` | 0.976 | 0.981 | 0.976 |
+
+**B passes the rule by a wide margin**: the tape replays 28–35% faster, the
+cancel-replace churn 9–11%, and nothing regresses. Indexing sequential ids by their low
+bits puts consecutive orders on neighbouring buckets, and — because a fresh book
+allocates its index entries in the same order — on neighbouring entries too. That is
+the miss A could not remove.
+
+### 4.1 Real order flow decides whether B is designed (rule before data)
+
+The bench tape's ids are the engine's own counter: dense and sequential, the best case
+for B. Real ids are not always that, and the risk B carries is the one Fibonacci
+hashing was chosen to avoid — ids that share low bits chain in one bucket.
+
+- **Data and method:** as [`BOOK-LADDER.md`](BOOK-LADDER.md) §6.9 — the first 50 M
+  messages of `01302019.NASDAQ_ITCH50.gz`, every stock's book built by `itchbook
+  -replays 3` from in-memory messages, ten ABBA pairs per run. `pkg/itch` books carry
+  NASDAQ's order reference numbers, so this is the index under real, exchange-assigned
+  ids.
+- **Arms:** base `49207e2` (`main`), head the B-bound branch.
+- **Rule:** B goes on to a design if the median paired ratio is **≤ 1.00 in all three
+  runs** and both arms build byte-identical books. A ratio above 1.00 in any run means
+  real ids cluster under low-bit indexing, and the design must address that before it
+  is measured again.
