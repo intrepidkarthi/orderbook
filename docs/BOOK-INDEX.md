@@ -247,3 +247,32 @@ any new data, and fresh dispatches decide:
   passes reliably at this spread, and it is far below the 4–7% that §4.2 caught.
 - The six runs above are not reused: they decided the restatement, so they cannot also
   decide the result.
+
+### 6.2 The restated rule, measured (2026-12-23): not merged
+
+Three fresh `itch-ab.yml` dispatches, same arms
+([51281493518](https://github.com/intrepidkarthi/orderbook/actions/runs/51281493518),
+[51281503753](https://github.com/intrepidkarthi/orderbook/actions/runs/51281503753),
+[51281513677](https://github.com/intrepidkarthi/orderbook/actions/runs/51281513677)):
+
+| Run | Base, ns/message | Head, ns/message | Median of 20 paired ratios | Range |
+|---|---:|---:|---:|---|
+| 1 | 10.34 | 10.34 | 1.000 | 0.978-1.039 |
+| 2 | 4.72 | 4.72 | 0.999 | 0.949-1.044 |
+| 3 | 4.25 | 4.30 | **1.012** | 0.886-1.200 |
+
+Identical books. **§6.1's rule fails: run 3 is 0.2% over 1.01.** The branch is not
+merged, and the rule is not restated a second time: one restatement before fresh data
+is the precedent, and a second would be moving the line until the change passes.
+
+What the nine real-flow medians say, for whoever decides next: 1.005, 0.996, 1.004,
+1.000, 0.999, 1.012 for the design (median 1.002), against an engine-tape gain of
+26–34%. The cost on books that do not set `DenseIDs` is one predictable branch per
+lookup, and these numbers cannot tell it from zero; they also cannot prove it is
+zero. Merging on that is a judgement about a trade, not a measurement passing a rule,
+and it is the maintainer's to make, not this document's.
+
+Two ways the next attempt could remove the question rather than argue it: give the
+engine's book an index type of its own, chosen at construction, so the hashed path is
+byte-for-byte today's code and the real-flow check measures nothing changed; or accept
+the trade explicitly, in writing, as a decision with the numbers above attached.
