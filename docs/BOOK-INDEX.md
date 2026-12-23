@@ -157,3 +157,37 @@ caller supplies and indexes the engine's own ids by their low bits — the engin
 which ids it minted. That is a design with its own measurement under §3 and §4.1 again,
 and it is the next step here. The two throwaway branches stay as the record of what
 was measured.
+
+## 5. The design: the book that knows its ids are dense says so
+
+`orderbook.Config` gains one field, appended:
+
+```go
+// DenseIDs says this book's order ids come from one increasing counter, as the
+// engine's do (ComposeID puts the shard in the high bits and the counter in the
+// low), so the index uses their low bits: consecutive orders land on neighbouring
+// buckets. Leave it false for ids someone else assigns — an exchange feed's order
+// references, say — which Fibonacci hashing spreads evenly. Wrong either way it is
+// slower, never incorrect.
+DenseIDs bool
+```
+
+`matching.NewEngine` sets it; nothing else does, so `pkg/itch` books and any embedder
+that builds an `OrderBook` keep today's hashing. `orderIndex` carries the mode and picks
+the index function once per lookup on a field it already loads. No public behaviour
+changes; a wrong setting costs time, not correctness, and a test says so by running the
+same churn through both modes against both id patterns and comparing books.
+
+What it does not do: defend against ids chosen to collide. The engine mints its own
+ids, so for the one book that sets the flag that is not an input anyone controls.
+
+### 5.1 The rule, set before the design is measured
+
+The same two as §3 and §4.1, against `main`, three dispatches each:
+
+- `bench-gate.yml` `compare`: `TapeReplay/sink=nil` **≤ 0.95 in all three**, and none
+  of `MatchInto`, `CancelReplaceInto`, `LevelChurn` fails.
+- `itch-ab.yml`: **≤ 1.00 in all three**, identical books. The ITCH books do not set
+  the flag, so this checks that choosing the mode costs real flow nothing.
+
+Both pass, it merges. Either fails, it does not, and §6 says why.
