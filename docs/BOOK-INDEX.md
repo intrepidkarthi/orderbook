@@ -296,3 +296,40 @@ returns, because stop cascades run after it — so the engine now keeps one and 
 it (`fokMakerMap`). On the bench tape: **9,055 → 8,049 allocations and 481 KB → 385 KB
 per replay**, measured deterministically by `-benchmem`. Allocation counts do not need
 the timing rules above: the gate checks them exactly.
+
+## 8. Beyond the book: what a venue's sinks cost
+
+The tape benchmarks time the bare engine. A venue built like `cmd/obgw` attaches four
+sinks to it, on the matching goroutine, through one `MultiSink`: the client-id index,
+the order-entry publisher, the market-data feed and the metrics collector.
+[`STAGES.md`](STAGES.md) §7 measured them in a live soak; nothing measured them on the
+tape. An exploratory benchmark (the tape through exactly `obgw`'s stack, one sink at a
+time, M4, 40 replays each) gave:
+
+| Sinks | ms / replay | ns / command | allocs / replay |
+|---|---:|---:|---:|
+| none (`TapeReplay/sink=nil`) | 4.3 | 86 | 8,049 |
+| client-id index | 4.7 | 93 | 8,057 |
+| metrics collector | 5.3 | 107 | 8,060 |
+| order-entry publisher, pump draining | 11.2 | 223 | 95,587 |
+| **market-data feed** | **15.9** | **317** | **122,593** |
+| all four, pump draining | 26.6 | 532 | 230,680 |
+| all four, pump stalled | 632 | 12,633 | 177,667 |
+
+The venue path is six times the engine, and the feed alone is the largest piece. The
+last row is §8.2.
+
+### 8.1 The feed allocated three times per batch (fixed)
+
+`L2Feed.flush` built a fresh key slice, sorted it with `sort.Slice` — whose swapper is
+reached through reflection and allocates — and `Feed.OnEvents` took the deltas with
+`Drain`, which hands its buffer away so the next batch's `append` started from nil.
+Now the key slice is reused, the sort is `slices.SortFunc` with the same ordering, and
+`Feed` drains into its own reused buffer through an unexported `drainInto`; the public
+`Drain` keeps its contract. Feed-only replay: **122,593 → 8,316 allocations, 5.5 MB →
+1.2 MB**, 15.9 → 13.2 ms. `TestFeedPublishesWithoutAllocating` holds a place-and-cancel
+through an engine publishing to a `Feed` at zero allocations; with `Drain` put back it
+measures 2.
+
+What remains of the feed's cost is its maps — the live-order map and the two level maps
+— touched several times per event. That is the next thing to measure here.

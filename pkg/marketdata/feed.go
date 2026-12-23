@@ -59,6 +59,9 @@ type Feed struct {
 	n     int
 	start uint64
 	max   int
+	// deltas is OnEvents' scratch for the batch's level changes, reused so a batch
+	// allocates nothing for them (docs/BOOK-INDEX.md §8).
+	deltas []L2Delta
 
 	// book is the current aggregated state, maintained from the same events, so a
 	// snapshot can be minted at any point without asking the engine.
@@ -245,7 +248,8 @@ func (f *Feed) OnEvents(evs []matching.Event) {
 	defer f.mu.Unlock()
 
 	f.book.OnEvents(evs)
-	for _, d := range f.book.Drain() {
+	f.deltas = f.book.drainInto(f.deltas[:0])
+	for _, d := range f.deltas {
 		f.publishLocked(Update{Kind: UpdateBookDelta, Side: d.Side, Price: d.Price, Qty: d.Qty})
 	}
 	for i := range evs {

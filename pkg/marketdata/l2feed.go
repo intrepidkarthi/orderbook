@@ -1,6 +1,7 @@
 package marketdata
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
@@ -49,6 +50,7 @@ type L2Feed struct {
 	// batch. Its trades must not be applied on top of that a second time.
 	settled map[int64]struct{}
 	out     []L2Delta
+	keys    []levelKey // flush's scratch, reused so a batch does not allocate one
 	seq     int64
 }
 
@@ -212,20 +214,37 @@ func (f *L2Feed) flush() {
 	if len(f.touched) == 0 {
 		return
 	}
-	keys := make([]levelKey, 0, len(f.touched))
+	// The key slice is reused, and the sort is the generic one: sort.Slice reaches
+	// its swapper through reflection, which allocates, and this runs once per batch
+	// on the matching goroutine (docs/BOOK-INDEX.md §8).
+	keys := f.keys[:0]
 	for k := range f.touched {
 		keys = append(keys, k)
 		delete(f.touched, k)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].side != keys[j].side {
-			return keys[i].side == types.SideBuy
-		}
-		return keys[i].price < keys[j].price
-	})
+	slices.SortFunc(keys, compareLevelKeys)
+	f.keys = keys
 	for _, k := range keys {
 		f.out = append(f.out, L2Delta{Seq: f.seq, Side: k.side, Price: k.price, Qty: f.sideMap(k.side)[k.price]})
 	}
+}
+
+// compareLevelKeys orders the bid side first, then by price ascending: the order a
+// batch's deltas are published in.
+func compareLevelKeys(a, b levelKey) int {
+	if a.side != b.side {
+		if a.side == types.SideBuy {
+			return -1
+		}
+		return 1
+	}
+	switch {
+	case a.price < b.price:
+		return -1
+	case a.price > b.price:
+		return 1
+	}
+	return 0
 }
 
 // Adopt seeds the aggregate from a set of resting orders, without producing deltas.
@@ -255,6 +274,15 @@ func (f *L2Feed) Drain() []L2Delta {
 	out := f.out
 	f.out = nil
 	return out
+}
+
+// drainInto appends the deltas accumulated since the last call to dst and resets the
+// buffer, keeping its capacity. It is Drain for a caller that consumes the deltas at
+// once, as Feed does, so neither side allocates per batch.
+func (f *L2Feed) drainInto(dst []L2Delta) []L2Delta {
+	dst = append(dst, f.out...)
+	f.out = f.out[:0]
+	return dst
 }
 
 // Levels returns the current aggregate for one side, best price first — the feed's
