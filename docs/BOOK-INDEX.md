@@ -129,3 +129,31 @@ hashing was chosen to avoid — ids that share low bits chain in one bucket.
   runs** and both arms build byte-identical books. A ratio above 1.00 in any run means
   real ids cluster under low-bit indexing, and the design must address that before it
   is measured again.
+
+### 4.2 Real order flow, measured (2026-12-23): B as bounded is not adopted
+
+Three `itch-ab.yml` dispatches, base `49207e2`, head the B-bound branch, 50 M messages
+of `01302019.NASDAQ_ITCH50.gz`, ten ABBA pairs each
+([51272188184](https://github.com/intrepidkarthi/orderbook/actions/runs/51272188184),
+[51272198706](https://github.com/intrepidkarthi/orderbook/actions/runs/51272198706),
+[51272209409](https://github.com/intrepidkarthi/orderbook/actions/runs/51272209409)):
+
+| Run | Base, ns/message | B, ns/message | Median of 20 paired ratios | Range |
+|---|---:|---:|---:|---|
+| 1 | 4.65 | 4.98 | **1.074** | 1.019-1.119 |
+| 2 | 4.07 | 4.42 | **1.052** | 0.918-1.238 |
+| 3 | 6.16 | 6.38 | **1.044** | 0.958-1.184 |
+
+Both arms built identical books. **§4.1's rule fails: B is 4–7% slower on real ids**,
+against 28–35% faster on the bench tape. The tape's ids are one engine's dense counter;
+a `pkg/itch` book's ids are NASDAQ's reference numbers, assigned across every stock at
+once, so each book sees a sparse, irregular subsequence. Low bits then buy no locality,
+and whatever regularity the exchange's numbering has shows up as uneven buckets that
+Fibonacci hashing used to smooth over.
+
+So the 30% is real, and it belongs to *engine-assigned* ids, which is what every venue
+built on the engine uses. The design this points to keeps Fibonacci hashing for ids a
+caller supplies and indexes the engine's own ids by their low bits — the engine knows
+which ids it minted. That is a design with its own measurement under §3 and §4.1 again,
+and it is the next step here. The two throwaway branches stay as the record of what
+was measured.
