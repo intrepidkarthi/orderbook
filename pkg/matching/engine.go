@@ -462,6 +462,9 @@ func NewEngine(config Config) *Engine {
 			MaxOrders: config.MaxOrders,
 			Clock:     config.Clock,
 			Prealloc:  config.PreallocOrders,
+			// The engine mints every id from its own counter (nextID, ComposeID),
+			// which is the case the dense index is for (docs/BOOK-INDEX.md §5).
+			DenseIDs: true,
 		}),
 		stopBook:      orderbook.NewStopBook(config.Symbol),
 		icebergOrders: make(map[int64]*types.IcebergOrder),

@@ -590,6 +590,7 @@ orderbook.(*StopBook).Get(id int64) (*types.StopOrder, bool)
 orderbook.(*StopBook).Remove(id int64) bool
 orderbook.Config struct
 orderbook.Config.Clock func() time.Time
+orderbook.Config.DenseIDs bool
 orderbook.Config.IndexHint int
 orderbook.Config.MaxOrders int
 orderbook.Config.Prealloc int

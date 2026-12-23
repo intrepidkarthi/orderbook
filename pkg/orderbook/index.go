@@ -30,6 +30,8 @@ import "math/bits"
 type orderIndex struct {
 	buckets []*indexEntry
 	shift   uint
+	mask    uint64 // len(buckets)-1, for the dense mode
+	dense   bool   // ids are one increasing counter: index by their low bits
 	count   int
 	free    *indexEntry
 }
@@ -49,12 +51,20 @@ const fibHash = 0x9E3779B97F4A7C15
 // chains short without wasting much memory.
 const maxLoad = 70
 
-func newOrderIndex(hint int) *orderIndex {
+// newOrderIndex sizes an index for hint entries. dense says the keys are one
+// increasing counter, as an engine's order ids are, and are indexed by their low
+// bits: consecutive orders then land on neighbouring buckets and, because a book
+// allocates entries in the order it adds, on neighbouring entries too. On the bench
+// tape that made a replay 28-35% faster; on NASDAQ's exchange-assigned order
+// references, which each book sees as a sparse slice, it made one 4-7% slower
+// (docs/BOOK-INDEX.md §4). So it is a per-book choice, made by whoever assigns the
+// ids, and Fibonacci hashing stays the default.
+func newOrderIndex(hint int, dense bool) *orderIndex {
 	n := 1 << uint(bits.Len(uint(max(hint, 1))))
 	if n < 8 {
 		n = 8
 	}
-	oi := &orderIndex{}
+	oi := &orderIndex{dense: dense}
 	oi.setBuckets(make([]*indexEntry, n))
 	return oi
 }
@@ -63,9 +73,13 @@ func (oi *orderIndex) setBuckets(b []*indexEntry) {
 	oi.buckets = b
 	// len(b) is a power of two, so the top log2(len) bits of the product index it.
 	oi.shift = uint(64 - bits.TrailingZeros(uint(len(b))))
+	oi.mask = uint64(len(b)) - 1
 }
 
 func (oi *orderIndex) index(key int64) uint64 {
+	if oi.dense {
+		return uint64(key) & oi.mask
+	}
 	return (uint64(key) * fibHash) >> oi.shift
 }
 
