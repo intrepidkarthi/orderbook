@@ -17,6 +17,8 @@ versions may include breaking changes).
 - **`Instrument.NewOrder` refuses a price or quantity off the grid** instead of rounding
   it. **Callers that relied on the rounding now get an error and a nil order**: round
   first, in the direction you mean. The signature is unchanged.
+- **The order-entry publisher's queue may hold up to twice `maxDepth` events** before it
+  drops the oldest ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §8.2).
 
 ### Fixed
 
@@ -28,6 +30,9 @@ versions may include breaking changes).
   0.01 tick became 100.01, above the limit the client sent.
 - **FIX refuses an off-grid value however small the excess.** One past the 16th decimal
   place of the quotient was rounded away and accepted.
+- **A stalled order-entry pump no longer slows the matcher in proportion to the queue's
+  depth**, and queueing an event no longer allocates
+  ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §8.2).
 
 ## [0.32.0] - 2026-12-23
 
