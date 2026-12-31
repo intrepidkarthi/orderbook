@@ -7,10 +7,7 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
-### Added
-
-- **`Instrument.PriceToTicksExact` and `QtyToLotsExact`**, which convert a decimal
-  exactly or return `types.ErrOffGrid` or `types.ErrGridOverflow`.
+## [0.33.0] - 2026-12-31
 
 ### Changed
 
@@ -19,6 +16,16 @@ versions may include breaking changes).
   first, in the direction you mean. The signature is unchanged.
 - **The order-entry publisher's queue may hold up to twice `maxDepth` events** before it
   drops the oldest ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §8.2).
+- **The market-data feed publishes a batch without allocating**: 122,593 → 8,316
+  allocations over a replay of the bench tape
+  ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §8.1).
+- **Fill-or-kill walks reuse one maker map** instead of building one each: 9,055 → 8,049
+  allocations over the same replay ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §7.1).
+
+### Added
+
+- **`Instrument.PriceToTicksExact` and `QtyToLotsExact`**, which convert a decimal
+  exactly or return `types.ErrOffGrid` or `types.ErrGridOverflow`.
 
 ### Fixed
 
@@ -3909,7 +3916,8 @@ trailing), GTC/IOC/FOK, self-trade prevention, a price-band circuit breaker, FIF
 and pro-rata allocation, L1/L2/L3 market data, a surveillance starter kit, and a
 market-microstructure research harness with a WebAssembly demo.
 
-[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.1...v0.31.0
 [0.30.1]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.0...v0.30.1
