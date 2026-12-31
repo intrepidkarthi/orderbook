@@ -305,8 +305,9 @@ bounds-checked by inspection, the record length is bounded so a corrupt file can
 force a huge allocation, and every queue is bounded so a slow consumer is disconnected
 rather than allowed to back up into the venue.
 
-What is not: transport security, secrets management, DoS resistance beyond per-account
-rate limits and bounded queues, and any kind of penetration testing.
+What is not: secrets management, DoS resistance beyond per-account rate limits, the
+connection cap and bounded queues, and any kind of penetration testing. TLS ships but is
+opt-in: without `-tls-cert` and `-tls-key` the gateway speaks plaintext.
 
 ### High availability — seams proven, topology still yours
 
