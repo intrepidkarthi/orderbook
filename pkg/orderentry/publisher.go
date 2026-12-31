@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
+	"github.com/intrepidkarthi/orderbook/pkg/types"
 )
 
 // Publisher is the EventSink that carries engine events out to per-account
@@ -22,7 +23,9 @@ import (
 type Publisher struct {
 	mu       sync.Mutex
 	cond     *sync.Cond
-	pending  []matching.Event
+	pending  []queuedEvent    // the matcher appends here
+	spare    []queuedEvent    // the pump's last batch, emptied, for pending to swap in
+	view     []matching.Event // the pump's pointer view of a batch; pump-owned
 	closed   bool
 	pumping  bool // Pump is running, so it owns finishing
 	dropped  atomic.Uint64
@@ -49,8 +52,10 @@ func (p *Publisher) ObservePublish(fn func(wait, fanout time.Duration)) {
 }
 
 // NewPublisher builds a publisher feeding reg. maxDepth bounds the queue between
-// the matcher and the pump; when it is exceeded the OLDEST batches are dropped
-// and counted.
+// the matcher and the pump; when it is exceeded the OLDEST events are dropped
+// and counted. The cut happens once the queue reaches twice maxDepth, back down to
+// maxDepth, so the queue never holds more than 2*maxDepth events and dropping costs
+// O(1) per event (docs/BOOK-INDEX.md §8.2).
 //
 // Dropping is the deliberate choice. The alternatives are worse: blocking stops
 // the matching goroutine, which converts one slow consumer into a venue-wide
@@ -67,6 +72,20 @@ func NewPublisher(reg *Registry, maxDepth int) *Publisher {
 	return p
 }
 
+// queuedEvent is one event held by value until the pump publishes it. The order and
+// trade an event points at are engine-owned and mutate the moment OnEvents returns,
+// so they are copied; they are copied INTO this slot rather than onto the heap,
+// because the registry keeps none of the pointers past Publish (it copies the fields
+// it needs), so the copy only has to outlive one pump batch. Two heap copies per
+// event were the publisher's cost on the matching goroutine (docs/BOOK-INDEX.md §8.2).
+type queuedEvent struct {
+	ev       matching.Event // with Order and Trade nil; the pump points them at the copies
+	order    types.Order
+	trade    types.Trade
+	hasOrder bool
+	hasTrade bool
+}
+
 // OnEvents implements matching.EventSink. It runs on the matching goroutine and
 // must stay allocation-light and wait-free.
 func (p *Publisher) OnEvents(evs []matching.Event) {
@@ -79,30 +98,33 @@ func (p *Publisher) OnEvents(evs []matching.Event) {
 		p.since = time.Now()
 	}
 	for i := range evs {
-		p.pending = append(p.pending, copyEvent(&evs[i]))
+		e := &evs[i]
+		p.pending = append(p.pending, queuedEvent{ev: *e})
+		q := &p.pending[len(p.pending)-1]
+		q.ev.Order, q.ev.Trade = nil, nil
+		if e.Order != nil {
+			q.order, q.hasOrder = *e.Order, true
+		}
+		if e.Trade != nil {
+			q.trade, q.hasTrade = *e.Trade, true
+		}
 	}
-	if len(p.pending) > p.maxDepth {
+	// The oldest events past maxDepth are dropped, but not one batch at a time:
+	// shifting the whole queue down on every batch once it was full cost the matching
+	// goroutine maxDepth copies per command exactly when the pump was already behind,
+	// which made a stalled pump slow the venue 146-fold (docs/BOOK-INDEX.md §8.2). The
+	// queue now runs to twice maxDepth and is then cut back to maxDepth in one shift,
+	// so a drop costs O(1) per event; an event the pump catches up to before the cut is
+	// delivered rather than dropped.
+	if len(p.pending) > 2*p.maxDepth {
 		drop := len(p.pending) - p.maxDepth
-		p.pending = append(p.pending[:0], p.pending[drop:]...)
+		n := copy(p.pending, p.pending[drop:])
+		clear(p.pending[n:])
+		p.pending = p.pending[:n]
 		p.dropped.Add(uint64(drop))
 	}
 	p.mu.Unlock()
 	p.cond.Signal()
-}
-
-// copyEvent deep-copies the parts of an event that outlive the callback. Order
-// and Trade are engine-owned and mutate immediately afterwards.
-func copyEvent(e *matching.Event) matching.Event {
-	c := *e
-	if e.Order != nil {
-		o := *e.Order
-		c.Order = &o
-	}
-	if e.Trade != nil {
-		t := *e.Trade
-		c.Trade = &t
-	}
-	return c
 }
 
 // Dropped reports how many events were discarded because the pump fell behind.
@@ -137,7 +159,7 @@ func (p *Publisher) Pump() {
 			return
 		}
 		batch := p.pending
-		p.pending = nil
+		p.pending, p.spare = p.spare, nil
 		p.busy = true
 		observe, since := p.observe, p.since
 		p.mu.Unlock()
@@ -146,12 +168,31 @@ func (p *Publisher) Pump() {
 		if observe != nil {
 			taken = time.Now()
 		}
-		p.reg.Publish(batch)
+		p.view = p.view[:0]
+		for i := range batch {
+			q := &batch[i]
+			ev := q.ev
+			if q.hasOrder {
+				ev.Order = &q.order
+			}
+			if q.hasTrade {
+				ev.Trade = &q.trade
+			}
+			p.view = append(p.view, ev)
+		}
+		p.reg.Publish(p.view)
 		if observe != nil {
 			observe(taken.Sub(since), time.Since(taken))
 		}
+		// Hand the batch back for the matcher to fill next. Cleared first, so neither
+		// buffer keeps an account's strings or a reason alive past its batch.
+		clear(p.view)
+		clear(batch)
 
 		p.mu.Lock()
+		if p.spare == nil {
+			p.spare = batch[:0]
+		}
 		p.busy = false
 		if len(p.pending) == 0 {
 			p.drained.Broadcast()

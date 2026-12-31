@@ -333,3 +333,32 @@ measures 2.
 
 What remains of the feed's cost is its maps — the live-order map and the two level maps
 — touched several times per event. That is the next thing to measure here.
+
+### 8.2 The publisher shifted its whole queue on every batch (fixed)
+
+`Publisher` queues events between the matcher and the pump, and drops the oldest once
+the pump is `maxDepth` behind. It did so by shifting the queue down on every batch: with
+`obgw`'s 32,768-event queue full, each command copied all of it, on the matching
+goroutine, exactly when the venue was already in trouble. That is the stalled row above.
+
+Two changes. The queue now runs to twice `maxDepth` and is cut back to `maxDepth` in one
+shift, so a drop costs O(1) per event. And an event's order and trade are copied into the
+queue's own slot, in two buffers the matcher and the pump swap, instead of onto the heap.
+
+The same exploratory benchmark before and after, on a 2-vCPU Linux cloud VM (amd64, Go
+1.27.5, 5 replays, median of 3; not comparable with the M4 table above):
+
+| Sinks | ms / replay | allocs / replay |
+|---|---:|---:|
+| order-entry publisher, pump draining | 35.3 → 41.3 | 94,042 → 31,064 |
+| all four, pump draining | 58.4 → 56.3 | 97,069 → 37,631 |
+| **all four, pump stalled** | **5,569 → 83.6** | **63,191 → 8,148** |
+
+The stalled case is about 67 times faster. The draining case is not faster: the
+differences there are within what this VM's runs vary by, and an M4 run is still owed.
+
+The price is memory. A queue slot is 528 bytes and the buffers keep their size, so a
+publisher that has once fallen fully behind holds up to 2 × 65,536 slots, about 69 MB
+per symbol at `obgw`'s depth. A stalled queue also holds up to twice as many events
+before it drops any. `TestAStalledPumpShiftsTheQueueRarely` counts the cuts; with the old
+condition put back it fails at every depth.
