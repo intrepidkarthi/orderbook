@@ -33,6 +33,8 @@ versions may include breaking changes).
 - **A stalled order-entry pump no longer slows the matcher in proportion to the queue's
   depth**, and queueing an event no longer allocates
   ([`docs/BOOK-INDEX.md`](docs/BOOK-INDEX.md) §8.2).
+- **`docs/PRODUCTION-READINESS.md`** no longer lists transport security as unhandled in
+  the section that describes the TLS it ships.
 
 ## [0.32.0] - 2026-12-23
 
