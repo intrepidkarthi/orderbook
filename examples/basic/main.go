@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 
 	"github.com/intrepidkarthi/orderbook/pkg/matching"
 	"github.com/intrepidkarthi/orderbook/pkg/types"
@@ -24,13 +25,19 @@ func main() {
 	eng := matching.NewEngine(matching.DefaultConfig(inst.Symbol))
 
 	// A resting sell (maker): 0.5 @ 30,000.
-	ask, _ := inst.NewOrder("alice", types.SideSell, types.OrderTypeLimit,
+	ask, err := inst.NewOrder("alice", types.SideSell, types.OrderTypeLimit,
 		dec("30000"), dec("0.5"), types.TIFGoodTillCancel)
+	if err != nil { // a price or size off the grid is refused, never rounded
+		log.Fatal(err)
+	}
 	eng.Process(ask)
 
 	// A crossing buy (taker): 0.3 @ 30,000 — trades against the resting sell.
-	bid, _ := inst.NewOrder("bob", types.SideBuy, types.OrderTypeLimit,
+	bid, err := inst.NewOrder("bob", types.SideBuy, types.OrderTypeLimit,
 		dec("30000"), dec("0.3"), types.TIFGoodTillCancel)
+	if err != nil {
+		log.Fatal(err)
+	}
 	res := eng.Process(bid)
 
 	for _, t := range res.Trades {

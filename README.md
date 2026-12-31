@@ -140,8 +140,11 @@ Decimals at the boundary, concurrent submission, and the zero-allocation path:
 ```go
 // Decimals in, int64 ticks/lots out.
 inst := types.NewInstrument("BTC-USD", decimal.RequireFromString("0.01"), decimal.RequireFromString("0.001"))
-order, _ := inst.NewOrder("alice", types.SideBuy, types.OrderTypeLimit,
+order, err := inst.NewOrder("alice", types.SideBuy, types.OrderTypeLimit,
     decimal.RequireFromString("30000.50"), decimal.RequireFromString("0.25"), types.TIFGoodTillCancel)
+if err != nil { // off the grid, or too large for it: refused, never rounded
+    log.Fatal(err)
+}
 
 // Many producers, one matching goroutine.
 r := matching.NewRunner(matching.RunnerConfig{Engine: matching.DefaultConfig("BTC-USD")})

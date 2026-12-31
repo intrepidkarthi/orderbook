@@ -52,21 +52,24 @@ func side(m Message) (types.Side, error) {
 	return "", &FieldError{54, fmt.Sprintf("side %q is not 1 (buy) or 2 (sell)", v)}
 }
 
-// onGrid converts a decimal string to a whole number of steps, refusing anything
-// that is not exactly on the grid. Rounding would trade at a value nobody sent.
-func onGrid(tag int, v string, step decimal.Decimal) (int64, error) {
+// onGrid converts a decimal string to a positive whole number of steps with convert
+// (an Instrument's exact conversion), refusing anything off the grid or beyond it: a
+// venue that rounds a client's price trades at a price nobody sent.
+func onGrid(tag int, v string, step decimal.Decimal, convert func(decimal.Decimal) (int64, error)) (int64, error) {
 	d, err := decimal.NewFromString(v)
 	if err != nil {
 		return 0, &FieldError{tag, fmt.Sprintf("%q is not a decimal", v)}
 	}
-	n := d.Div(step)
-	if !n.Equal(n.Truncate(0)) {
+	n, err := convert(d)
+	switch {
+	case errors.Is(err, types.ErrOffGrid):
 		return 0, &FieldError{tag, fmt.Sprintf("%s is not a multiple of %s", v, step)}
-	}
-	if !n.IsPositive() {
+	case err != nil:
+		return 0, &FieldError{tag, fmt.Sprintf("%s is too large for a step of %s", v, step)}
+	case n <= 0:
 		return 0, &FieldError{tag, fmt.Sprintf("%s is not positive", v)}
 	}
-	return n.IntPart(), nil
+	return n, nil
 }
 
 // DecodeNewOrderSingle turns a NewOrderSingle (D) into an order for the
@@ -99,7 +102,7 @@ func DecodeNewOrderSingle(m Message, in types.Instrument) (*types.Order, error) 
 	if err != nil {
 		return nil, err
 	}
-	qty, err := onGrid(38, qv, in.LotSize)
+	qty, err := onGrid(38, qv, in.LotSize, in.QtyToLotsExact)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +121,7 @@ func DecodeNewOrderSingle(m Message, in types.Instrument) (*types.Order, error) 
 		if err != nil {
 			return nil, err
 		}
-		if price, err = onGrid(44, pv, in.TickSize); err != nil {
+		if price, err = onGrid(44, pv, in.TickSize, in.PriceToTicksExact); err != nil {
 			return nil, err
 		}
 	default:

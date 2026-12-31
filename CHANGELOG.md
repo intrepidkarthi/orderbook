@@ -7,6 +7,28 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+### Added
+
+- **`Instrument.PriceToTicksExact` and `QtyToLotsExact`**, which convert a decimal
+  exactly or return `types.ErrOffGrid` or `types.ErrGridOverflow`.
+
+### Changed
+
+- **`Instrument.NewOrder` refuses a price or quantity off the grid** instead of rounding
+  it. **Callers that relied on the rounding now get an error and a nil order**: round
+  first, in the direction you mean. The signature is unchanged.
+
+### Fixed
+
+- **A decimal price or quantity too large for `int64` is refused rather than wrapped.**
+  Through `Instrument.NewOrder` and through FIX, a price of 184467440737095516.17 on a
+  0.01 tick was accepted as 0.01. `PriceToTicks` and `QtyToLots` still round, and now
+  clamp at the `int64` limits.
+- **`Instrument.NewOrder` no longer moves a client's limit price.** A buy at 100.007 on a
+  0.01 tick became 100.01, above the limit the client sent.
+- **FIX refuses an off-grid value however small the excess.** One past the 16th decimal
+  place of the quotient was rounded away and accepted.
+
 ## [0.32.0] - 2026-12-23
 
 ### Changed

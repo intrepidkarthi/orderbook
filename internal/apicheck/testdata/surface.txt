@@ -1022,7 +1022,9 @@ types.(*TrailingStop).Trigger()
 types.(Instrument).LotsToQty(l int64) decimal.Decimal
 types.(Instrument).NewOrder(userID string, side Side, orderType OrderType, price, quantity decimal.Decimal, tif TimeInForce) (*Order, error)
 types.(Instrument).PriceToTicks(p decimal.Decimal) int64
+types.(Instrument).PriceToTicksExact(p decimal.Decimal) (int64, error)
 types.(Instrument).QtyToLots(q decimal.Decimal) int64
+types.(Instrument).QtyToLotsExact(q decimal.Decimal) (int64, error)
 types.(Instrument).TicksToPrice(t int64) decimal.Decimal
 types.(TimeInForce).Expiring() bool
 types.ErrCancelTooSoon var
@@ -1030,6 +1032,7 @@ types.ErrDuplicateClientOrderID var
 types.ErrFOKCannotFill var
 types.ErrFillExceedsRemaining var
 types.ErrForceTradeTooLarge var
+types.ErrGridOverflow var
 types.ErrInvalidDisplayQuantity var
 types.ErrInvalidExpiry var
 types.ErrInvalidOrderType var
@@ -1046,6 +1049,7 @@ types.ErrNewOrdersHalted var
 types.ErrNilOrder var
 types.ErrNoSessionClose var
 types.ErrNotionalOverflow var
+types.ErrOffGrid var
 types.ErrOrderBelowMinNotional var
 types.ErrOrderBelowMinQty var
 types.ErrOrderBookFull var

@@ -58,3 +58,9 @@ var (
 	ErrDuplicateClientOrderID  = errors.New("duplicate client order id")
 	ErrForceTradeTooLarge      = errors.New("forced-trade quantity exceeds the configured per-call maximum")
 )
+
+// Decimal-boundary errors, from an Instrument converting a price or quantity.
+var (
+	ErrOffGrid      = errors.New("not a whole number of steps on the instrument's grid")
+	ErrGridOverflow = errors.New("too large for the instrument's grid (exceeds int64 steps)")
+)
