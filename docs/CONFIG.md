@@ -34,17 +34,21 @@ inst := types.NewInstrument("BTC-USD", dec("0.01"), dec("0.001"))
 **Choosing tick/lot.** Match the venue you model: BTC-USD is often `0.01` /
 `0.00000001`; an equity is `0.01` / `1`; a futures contract `0.25` / `1`. A price
 of `30000.50` on a `0.01` tick becomes `3000050` ticks; a size of `0.25` on a
-`0.001` lot becomes `250` lots. Values are rounded to the grid on conversion.
+`0.001` lot becomes `250` lots. A client's
+value that is not on the grid is refused, not rounded (`NewOrder`, `PriceToTicksExact`,
+`QtyToLotsExact`).
 
 **Conversion methods** (the only place decimals touch the engine):
 
 | Method | Returns |
 |--------|---------|
-| `PriceToTicks(decimal) int64` | price → ticks (rounded to grid) |
+| `PriceToTicksExact(decimal) (int64, error)` | price → ticks; `ErrOffGrid` or `ErrGridOverflow` if it does not fit |
+| `PriceToTicks(decimal) int64` | price → nearest tick, clamped to int64; for display and market data, not orders |
 | `TicksToPrice(int64) decimal` | ticks → price |
-| `QtyToLots(decimal) int64` | quantity → lots |
+| `QtyToLotsExact(decimal) (int64, error)` | quantity → lots, refused as above |
+| `QtyToLots(decimal) int64` | quantity → nearest lot, clamped to int64 |
 | `LotsToQty(int64) decimal` | lots → quantity |
-| `NewOrder(user, side, type, price, qty decimal, tif) (*Order, error)` | build an order from decimals |
+| `NewOrder(user, side, type, price, qty decimal, tif) (*Order, error)` | build an order from decimals, by the exact conversions |
 
 > If you already think in ticks/lots, skip the Instrument and call
 > `types.NewOrder(user, symbol, side, type, priceTicks, qtyLots, tif)` directly.

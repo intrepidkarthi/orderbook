@@ -51,8 +51,9 @@ those, and it hands this package one application message at a time.
 
 - **Prices and quantities never pass through a float.** They are parsed as decimals
   and converted with `types.Instrument`.
-- **Off-grid values are refused, never rounded.** `Instrument.PriceToTicks` rounds, and
-  a venue that rounds a client's price trades at a price nobody sent.
+- **Off-grid and oversized values are refused, never rounded or wrapped.** Both go
+  through `Instrument`'s exact conversions: a venue that rounds a client's price trades
+  at a price nobody sent.
 
 ## 4. Out: ExecutionReport (8) and OrderCancelReject (9)
 

@@ -124,16 +124,19 @@ func TestDecodingRefusals(t *testing.T) {
 		msg []byte
 		tag int
 	}{
-		"price off the tick grid":  {nos("u", "X1", "1", "1", "100.005", "1"), 44},
-		"fractional quantity":      {nos("u", "X1", "1", "1.5", "100.00", "1"), 38},
-		"zero quantity":            {nos("u", "X1", "1", "0", "100.00", "1"), 38},
-		"side 3":                   {nos("u", "X1", "3", "1", "100.00", "1"), 54},
-		"TimeInForce 6 (GTD)":      {nos("u", "X1", "1", "1", "100.00", "6"), 59},
-		"another symbol":           {client("D", "u", Field{11, "X1"}, Field{55, "OTHER"}, Field{54, "1"}, Field{38, "1"}, Field{40, "2"}, Field{44, "1"}), 55},
-		"limit without a price":    {client("D", "u", Field{11, "X1"}, Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "2"}), 44},
-		"OrdType 3 (stop)":         {client("D", "u", Field{11, "X1"}, Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "3"}), 40},
-		"no ClOrdID":               {client("D", "u", Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "1"}), 11},
-		"cancel with no OrigClOrd": {client("F", "u", Field{11, "C"}, Field{55, "ACME"}, Field{54, "1"}), 41},
+		"price off the tick grid":           {nos("u", "X1", "1", "1", "100.005", "1"), 44},
+		"price that wrapped to 0.01":        {nos("u", "X1", "1", "1", "184467440737095516.17", "1"), 44},
+		"price off the grid past 16 places": {nos("u", "X1", "1", "1", "100.0000000000000000000001", "1"), 44},
+		"quantity past int64":               {nos("u", "X1", "1", "9223372036854775808", "100.00", "1"), 38},
+		"fractional quantity":               {nos("u", "X1", "1", "1.5", "100.00", "1"), 38},
+		"zero quantity":                     {nos("u", "X1", "1", "0", "100.00", "1"), 38},
+		"side 3":                            {nos("u", "X1", "3", "1", "100.00", "1"), 54},
+		"TimeInForce 6 (GTD)":               {nos("u", "X1", "1", "1", "100.00", "6"), 59},
+		"another symbol":                    {client("D", "u", Field{11, "X1"}, Field{55, "OTHER"}, Field{54, "1"}, Field{38, "1"}, Field{40, "2"}, Field{44, "1"}), 55},
+		"limit without a price":             {client("D", "u", Field{11, "X1"}, Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "2"}), 44},
+		"OrdType 3 (stop)":                  {client("D", "u", Field{11, "X1"}, Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "3"}), 40},
+		"no ClOrdID":                        {client("D", "u", Field{55, "ACME"}, Field{54, "1"}, Field{38, "1"}, Field{40, "1"}), 11},
+		"cancel with no OrigClOrd":          {client("F", "u", Field{11, "C"}, Field{55, "ACME"}, Field{54, "1"}), 41},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

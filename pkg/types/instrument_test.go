@@ -1,6 +1,8 @@
 package types
 
 import (
+	"errors"
+	"math"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -81,5 +83,59 @@ func TestInstrument_NewOrder(t *testing.T) {
 	m, _ := inst.NewOrder("bob", SideSell, OrderTypeMarket, d("999"), d("1"), TIFImmediateOrCancel)
 	if m.Price != 0 {
 		t.Errorf("market price ticks = %d, want 0", m.Price)
+	}
+}
+
+// TestInstrument_NewOrderRefusesWhatItCannotRepresent: a client's price or quantity is
+// taken exactly or refused. Rounding used to lift a 100.007 buy to 100.01, and a price
+// past int64 ticks used to wrap and be accepted as 0.01.
+func TestInstrument_NewOrderRefusesWhatItCannotRepresent(t *testing.T) {
+	inst := NewInstrument("BTC-USD", d("0.01"), d("0.001"))
+	cases := []struct {
+		name, price, qty string
+		want             error
+	}{
+		{"price between ticks", "100.007", "1", ErrOffGrid},
+		{"price under half a tick", "0.004", "1", ErrOffGrid},
+		{"price off the grid past 16 places", "100.0000000000000000000001", "1", ErrOffGrid},
+		{"quantity between lots", "100", "0.0016", ErrOffGrid},
+		{"price that wrapped to one tick", "184467440737095516.17", "1", ErrGridOverflow},
+		{"price one tick past int64", "92233720368547758.08", "1", ErrGridOverflow},
+		{"quantity past int64", "100", "9223372036854775.808", ErrGridOverflow},
+		{"huge exponent", "1e999999999", "1", ErrGridOverflow},
+		{"tiny exponent", "1e-999999999", "1", ErrOffGrid},
+		{"zero quantity", "100", "0", ErrInvalidQuantity},
+		{"negative price", "-1", "1", ErrInvalidPrice},
+	}
+	for _, c := range cases {
+		o, err := inst.NewOrder("alice", SideBuy, OrderTypeLimit, d(c.price), d(c.qty), TIFGoodTillCancel)
+		if !errors.Is(err, c.want) || o != nil {
+			t.Errorf("%s: NewOrder(%s, %s) = %v, %v; want error %v", c.name, c.price, c.qty, o, err, c.want)
+		}
+	}
+	// The largest price that fits is still exact, and trailing zeros are on the grid.
+	for price, want := range map[string]int64{"92233720368547758.07": math.MaxInt64, "100.0100000": 10001, "1e2": 10000} {
+		if got, err := inst.PriceToTicksExact(d(price)); err != nil || got != want {
+			t.Errorf("PriceToTicksExact(%s) = %d, %v; want %d", price, got, err, want)
+		}
+	}
+	// A market order's price is ignored, so it is not checked either.
+	if _, err := inst.NewOrder("bob", SideSell, OrderTypeMarket, d("100.007"), d("1"), TIFImmediateOrCancel); err != nil {
+		t.Errorf("market order refused for its ignored price: %v", err)
+	}
+}
+
+// TestInstrument_RoundingClampsInsteadOfWrapping: the rounding conversions still round,
+// but a value past int64 stops at the limit rather than coming back small.
+func TestInstrument_RoundingClampsInsteadOfWrapping(t *testing.T) {
+	inst := NewInstrument("BTC-USD", d("0.01"), d("0.001"))
+	for v, want := range map[string]int64{
+		"100.007": 10001, "0.004": 0, "0.005": 1, "-100.007": -10001,
+		"184467440737095516.17": math.MaxInt64, "-184467440737095516.17": math.MinInt64,
+		"1e999999999": math.MaxInt64, "1e-999999999": 0,
+	} {
+		if got := inst.PriceToTicks(d(v)); got != want {
+			t.Errorf("PriceToTicks(%s) = %d, want %d", v, got, want)
+		}
 	}
 }
