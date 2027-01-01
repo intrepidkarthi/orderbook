@@ -309,6 +309,21 @@ What is not: secrets management, DoS resistance beyond per-account rate limits, 
 connection cap and bounded queues, and any kind of penetration testing. TLS ships but is
 opt-in: without `-tls-cert` and `-tls-key` the gateway speaks plaintext.
 
+### Windows — the core only
+
+CI builds and tests Linux. A one-off run of the tests on Windows Server
+([53125026752](https://github.com/intrepidkarthi/orderbook/actions/runs/53125026752),
+2027-01-01) found that **`pkg/wal` does not work there**, and so neither does `cmd/obgw`
+with a log:
+
+- Rotation renames the segment it holds open, which Windows refuses. A single-symbol
+  gateway runs until its first rotation, 128 MiB in at the defaults, and then halts.
+- Syncing a directory is refused, so a multi-symbol gateway does not start.
+
+In both cases the venue stopped rather than carry on without durability. Under WSL2 it is
+a Linux program and none of this applies. `cmd/obsustain` runs on Windows itself, with a
+clock of its own because Go's there is too coarse to time a command.
+
 ### High availability — seams proven, topology still yours
 
 Deterministic apply, an ordered command log, replay mode and snapshot bootstrap are

@@ -57,7 +57,9 @@ set before they were measured, and are written up next to the ones that cleared 
 go get github.com/intrepidkarthi/orderbook/pkg/matching
 ```
 
-Requires Go 1.23 or later.
+Requires Go 1.23 or later. On Windows the matching core works and the durable log does not:
+run `pkg/wal` and `cmd/obgw` under WSL2
+([docs/PRODUCTION-READINESS.md](docs/PRODUCTION-READINESS.md#windows--the-core-only)).
 
 **A running venue.** `docker compose up --build` starts the gateway, a market maker
 quoting both sides, a little order flow, and the operator dashboard on
