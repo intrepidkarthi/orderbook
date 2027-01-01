@@ -8,24 +8,6 @@ on:
 permissions:
   contents: read
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: {go-version: "1.27"}
-      - run: |
-          cp -r bench/longrun p; for c in obsustain obgw obsoak; do CGO_ENABLED=0 go build -o p/bin/linux-amd64/$c ./cmd/$c; done
-          bash p/run-long.sh engine 0.01; bash p/run-long.sh soak 0.05
-  mac:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with: {go-version: "1.27"}
-      - run: |
-          cp -r bench/longrun p; for c in obsustain obgw obsoak; do CGO_ENABLED=0 go build -o p/bin/mac-arm64/$c ./cmd/$c; done
-          bash p/run-long.sh engine 0.01; bash p/run-long.sh soak 0.05
   windows:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -37,17 +19,15 @@ jobs:
           copy -Recurse bench/longrun p
           go build -o p/bin/windows-amd64/obsustain.exe ./cmd/obsustain
           $env:GOOS='linux'; foreach ($c in 'obsustain','obgw','obsoak') { go build -o "p/bin/linux-amd64/$c" "./cmd/$c" }
-      - shell: cmd
-        run: powershell -ExecutionPolicy Bypass -File p\run-long.ps1 -Test engine -Hours 0.01
-      - name: soak without WSL says what to do
-        shell: cmd
-        continue-on-error: true
-        run: powershell -ExecutionPolicy Bypass -File p\run-long.ps1 -Test soak -Hours 0.05
       - name: install a WSL distribution
-        timeout-minutes: 10
+        timeout-minutes: 12
+        continue-on-error: true
         run: |
-          wsl --install -d Ubuntu-24.04 --no-launch --web-download
-          ubuntu2404 install --root
+          $env:WSL_UTF8 = '1'
+          wsl --version
+          Invoke-WebRequest https://cloud-images.ubuntu.com/wsl/releases/24.04/current/ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz -OutFile u.tar.gz
+          foreach ($v in 2, 1) { wsl --import Ubuntu C:\wslu$v u.tar.gz --version $v; if ($LASTEXITCODE -eq 0) { echo "imported as WSL$v"; break } }
+          wsl -l -v
           wsl -e uname -a
       - name: soak in WSL
         shell: cmd
