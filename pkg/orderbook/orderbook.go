@@ -40,6 +40,9 @@ type node struct {
 	// caused by the level total being a discipline the caller had to maintain at
 	// every removal site rather than a property the book kept for itself.
 	contributed int64
+	// rank is the book's sequence number when this order joined its level, so ranks
+	// rise from head to tail. It is what lets Restore put an order back where it was.
+	rank uint64
 }
 
 // PriceLevel is the FIFO queue of resting orders at one price. Price is in ticks
@@ -63,6 +66,29 @@ func (pl *PriceLevel) push(n *node) {
 		pl.head = n
 	}
 	pl.tail = n
+	pl.count++
+	pl.TotalQty += n.contributed
+}
+
+// insertByRank links a node ahead of the first one that joined the level after it. It
+// walks from the head, which is where a fill-or-kill walk takes its makers from.
+func (pl *PriceLevel) insertByRank(n *node) {
+	at := pl.head
+	for at != nil && at.rank < n.rank {
+		at = at.next
+	}
+	if at == nil {
+		pl.push(n)
+		return
+	}
+	n.contributed = n.order.RemainingQty
+	n.prev, n.next = at.prev, at
+	if at.prev != nil {
+		at.prev.next = n
+	} else {
+		pl.head = n
+	}
+	at.prev = n
 	pl.count++
 	pl.TotalQty += n.contributed
 }
@@ -135,7 +161,7 @@ func (ob *OrderBook) getNode(order *types.Order, level *PriceLevel) *node {
 
 // putNode clears and recycles a node.
 func (ob *OrderBook) putNode(nd *node) {
-	nd.order, nd.level, nd.prev, nd.next, nd.user, nd.contributed = nil, nil, nil, nil, 0, 0
+	nd.order, nd.level, nd.prev, nd.next, nd.user, nd.contributed, nd.rank = nil, nil, nil, nil, 0, 0, 0
 	ob.nodePool = append(ob.nodePool, nd)
 }
 
@@ -274,11 +300,53 @@ func (ob *OrderBook) Add(order *types.Order) error {
 	}
 
 	n := ob.getNode(order, level)
+	n.rank = ob.sequenceNum
 	level.push(n)
 	n.user = ob.perUser.intern(order.UserID)
 	ob.nodes.put(order.ID, n)
 	ob.perUser.incr(n.user)
 	return nil
+}
+
+// Rank returns a resting order's place in time: a number that rises with every order
+// added to the book. Take it before Remove and give it to Restore to undo the removal.
+func (ob *OrderBook) Rank(orderID int64) (uint64, bool) {
+	ob.mu.RLock()
+	defer ob.mu.RUnlock()
+	n, ok := ob.nodes.get(orderID)
+	if !ok {
+		return 0, false
+	}
+	return n.rank, true
+}
+
+// Restore puts a removed order back at the queue position its rank gives it: ahead of
+// every order that joined its level later, behind every one that joined earlier. Add
+// would send it to the back of the queue instead. It is how a failed fill-or-kill
+// returns the makers it consumed. An order already resting is left alone.
+func (ob *OrderBook) Restore(order *types.Order, rank uint64) {
+	ob.mu.Lock()
+	defer ob.mu.Unlock()
+	if _, exists := ob.nodes.get(order.ID); exists {
+		return
+	}
+	// A version bump, as for any add; the order keeps the rank it had.
+	ob.sequenceNum++
+
+	lad := ob.side(order.Side)
+	var level *PriceLevel
+	if i, ok := lad.search(order.Price); ok {
+		level = lad.levels[i]
+	} else {
+		level = ob.getLevel(order.Price)
+		lad.insertAt(i, level)
+	}
+	n := ob.getNode(order, level)
+	n.rank = rank
+	level.insertByRank(n)
+	n.user = ob.perUser.intern(order.UserID)
+	ob.nodes.put(order.ID, n)
+	ob.perUser.incr(n.user)
 }
 
 // Remove deletes an order by id in O(1) (plus O(P) only when it empties its

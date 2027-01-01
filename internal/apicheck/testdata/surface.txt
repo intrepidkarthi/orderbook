@@ -573,7 +573,9 @@ orderbook.(*OrderBook).Orders() []*types.Order
 orderbook.(*OrderBook).OrdersByUser(userID string) int
 orderbook.(*OrderBook).PeekBestAskOrder() *types.Order
 orderbook.(*OrderBook).PeekBestBidOrder() *types.Order
+orderbook.(*OrderBook).Rank(orderID int64) (uint64, bool)
 orderbook.(*OrderBook).Remove(orderID int64) (*types.Order, error)
+orderbook.(*OrderBook).Restore(order *types.Order, rank uint64)
 orderbook.(*OrderBook).RestoreOrderQuantity(orderID int64, qty int64)
 orderbook.(*OrderBook).SetLastTradePrice(price int64)
 orderbook.(*OrderBook).Snapshot(depth int) *Snapshot

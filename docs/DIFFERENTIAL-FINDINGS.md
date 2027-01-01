@@ -144,7 +144,8 @@ the last print". Restoring it loses nothing, because the value it is being resto
 is still exactly right — a print with that price exists, or none does. So: revert (§3).
 
 A self-trade-prevented maker is **not** restorable without loss. Putting it back costs
-its queue position (`OrderBook.Add` appends to the tail of its level), and, worse,
+its queue position (`OrderBook.Add` appends to the tail of its level; since
+[`PINNED-DEFECTS.md`](PINNED-DEFECTS.md) §14 a rank could restore it), and, worse,
 restoring it is not composable with the other four things the walk does to the book
 that are not trades. §4.4 measures two of them; one of them produces an order with a
 **negative** `FilledQty` and nine displayed lots on an order whose stated quantity is

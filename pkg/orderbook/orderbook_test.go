@@ -404,3 +404,57 @@ func TestLastTradePriceIsSafeAcrossGoroutines(t *testing.T) {
 		t.Fatalf("last trade price %d after the writer finished, want %d", got, n)
 	}
 }
+
+// TestRestorePutsAnOrderBackInItsPlace: whatever order removed orders come back in, each
+// lands where its rank says, and the level's totals follow.
+func TestRestorePutsAnOrderBackInItsPlace(t *testing.T) {
+	for _, back := range [][]int{{0, 1, 3}, {3, 1, 0}, {1, 3, 0}} {
+		ob := New(Config{Symbol: "BTC-USD"})
+		orders := make([]*types.Order, 5)
+		ranks := make([]uint64, 5)
+		for i := range orders {
+			orders[i] = limit(t, "u", types.SideSell, 100, int64(i+1))
+			mustAdd(t, ob, orders[i])
+			ranks[i], _ = ob.Rank(orders[i].ID)
+		}
+		for _, i := range []int{0, 1, 3} {
+			if _, err := ob.Remove(orders[i].ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, i := range back {
+			ob.Restore(orders[i], ranks[i])
+			ob.Restore(orders[i], ranks[i]) // already resting: ignored
+		}
+		got := ob.GetOrdersAtPrice(types.SideSell, 100)
+		if len(got) != 5 || ob.Count() != 5 || ob.OrdersByUser("u") != 5 {
+			t.Fatalf("restored in order %v: %d orders at the level, %d in the book", back, len(got), ob.Count())
+		}
+		for i, o := range got {
+			if o != orders[i] {
+				t.Errorf("restored in order %v: place %d holds order %d, want %d", back, i, o.ID, orders[i].ID)
+			}
+		}
+		if _, qty, _ := ob.BestAsk(); qty != 15 {
+			t.Errorf("restored in order %v: the level publishes %d, want 15", back, qty)
+		}
+	}
+
+	// A level that emptied meanwhile is recreated, and a later arrival stays behind.
+	ob := New(Config{Symbol: "BTC-USD"})
+	first := limit(t, "u", types.SideBuy, 100, 1)
+	mustAdd(t, ob, first)
+	rank, _ := ob.Rank(first.ID)
+	if _, err := ob.Remove(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second := limit(t, "v", types.SideBuy, 100, 1)
+	mustAdd(t, ob, second)
+	ob.Restore(first, rank)
+	if got, _ := ob.FrontOrder(types.SideBuy); got != first {
+		t.Errorf("order %d is at the front, want the restored order %d", got.ID, first.ID)
+	}
+	if _, ok := ob.Rank(999); ok {
+		t.Error("Rank answered for an order that is not resting")
+	}
+}

@@ -858,9 +858,10 @@ func (m *Model) wouldCross(o *order) bool {
 
 // reverseFrom unwinds every print from index start onward — the fill-or-kill
 // failure path. Makers get their quantity back; one that had been fully consumed
-// comes back into the book, and it comes back at the TAIL of its level, because
-// nothing has kept its old place. A maker that self-trade-prevention removed is not
-// restored: it was never traded with, so there is no print naming it to reverse.
+// comes back into the book with the arrival number it had, so at its own place in the
+// queue: a rejected order must not move anybody's priority. A maker that
+// self-trade-prevention removed is not restored: it was never traded with, so there is
+// no print naming it to reverse.
 //
 // The trade sequence counter is NOT rewound. A counter that goes backwards is a
 // counter that can name two different prints with one id, so a rejected FOK burns
@@ -881,9 +882,8 @@ func (m *Model) reverseFrom(start int) {
 			maker.Status = StatusPartiallyFilled
 		}
 		if m.find(maker.ID) == nil {
-			// Fully consumed and lifted out: it comes back, at the back of the
-			// queue, because nothing kept its old place.
-			m.rest(maker)
+			// Fully consumed and lifted out: it comes back where it was.
+			m.insert(maker)
 		}
 	}
 }

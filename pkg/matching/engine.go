@@ -363,7 +363,7 @@ type Engine struct {
 	stopBook      *orderbook.StopBook
 	icebergOrders map[int64]*types.IcebergOrder
 	ocoByOrderID  map[int64]*types.OCOOrder // both legs' ids map to the pair
-	fokMakers     map[int64]*types.Order    // reused by every fill-or-kill walk; see fokMakerMap
+	fokMakers     map[int64]fokMaker        // reused by every fill-or-kill walk; see fokMakerMap
 	trailingStops map[int64]*types.TrailingStop
 	// expiries schedules TIFDay and TIFGoodTillDate deadlines. See expiry.go.
 	expiries expiryQueue
@@ -736,6 +736,13 @@ func (e *Engine) pinNow() time.Time {
 // Single-writer: call from the engine's goroutine.
 func (e *Engine) SetInstant(t time.Time) { e.pinned = t.UTC() }
 
+// fokMaker is a maker a fill-or-kill walk traded against, with the queue rank it held
+// before that, so a failed order can put it back in its own place.
+type fokMaker struct {
+	order *types.Order
+	rank  uint64
+}
+
 // fokMakerMap returns the engine's one fill-or-kill maker map, emptied. A walk for a
 // fill-or-kill order records every maker it trades against so a failed order can be
 // reversed, and each such walk used to allocate a map for it: about a thousand
@@ -743,9 +750,9 @@ func (e *Engine) SetInstant(t time.Time) { e.pinned = t.UTC() }
 // because its whole lifetime is a single settle call: the walk fills it, the reversal
 // in settle reads it, and stop cascades, the only way to start another walk, run after
 // settle returns.
-func (e *Engine) fokMakerMap() map[int64]*types.Order {
+func (e *Engine) fokMakerMap() map[int64]fokMaker {
 	if e.fokMakers == nil {
-		e.fokMakers = make(map[int64]*types.Order)
+		e.fokMakers = make(map[int64]fokMaker)
 	} else {
 		clear(e.fokMakers)
 	}
@@ -1177,16 +1184,14 @@ func (e *Engine) settle(order *types.Order, admitQty int64, submitted bool, dst 
 			// the counters those prints moved and reverseTrade would add every
 			// reversed quantity onto the rewind. docs/PINNED-DEFECTS.md §3.3.
 			//
-			// The restore happens INSIDE this loop, at the iceberg's FIRST print,
-			// and its later prints are then skipped: the restore has accounted for
-			// them. Position in the loop is not a detail — it is queue position. A
-			// reversal walks the prints in the order they were made, so a maker
-			// re-added at its own print re-enters behind every maker whose print
-			// came earlier and ahead of every maker whose print came later, which
-			// is the level's original order. Restoring every iceberg up front
-			// instead put it back ahead of makers that had been resting in FRONT of
-			// it, handing a client priority its rejected counterparty had no right
-			// to give away. docs/PINNED-DEFECTS.md §13.6.
+			// The restore happens at the iceberg's FIRST print and its later prints
+			// are then skipped: the restore has accounted for them.
+			//
+			// Every maker goes back at the queue rank it held, whatever order this
+			// loop meets it in. Appending them instead was right only when the walk
+			// had consumed the whole level: a taker that stopped at its own resting
+			// order put the makers ahead of it BEHIND it, so a client could jump
+			// the queue with an order the venue refused. docs/PINNED-DEFECTS.md §14.
 			for i := start; i < len(dst); i++ {
 				if s := e.savedIceberg(dst[i].MakerOrderID); s != nil {
 					if !s.restored {
@@ -1551,11 +1556,11 @@ func (e *Engine) ProcessIceberg(ib *types.IcebergOrder) *MatchResult {
 // value trades to dst. It returns the extended buffer and, only for FOK takers,
 // the maker orders touched (so a failed FOK can be reversed). Trades print at the
 // maker's resting price.
-func (e *Engine) match(taker *types.Order, dst []types.Trade) ([]types.Trade, map[int64]*types.Order) {
+func (e *Engine) match(taker *types.Order, dst []types.Trade) ([]types.Trade, map[int64]fokMaker) {
 	if e.config.ProRata {
 		return e.matchProRata(taker, dst)
 	}
-	var makerOrders map[int64]*types.Order
+	var makerOrders map[int64]fokMaker
 	trackMakers := taker.TimeInForce == types.TIFFillOrKill
 	start := len(dst)
 	if trackMakers {
@@ -1631,10 +1636,11 @@ func (e *Engine) match(taker *types.Order, dst []types.Trade) ([]types.Trade, ma
 		qty := min(taker.RemainingQty, maker.RemainingQty)
 		dst = e.executeTrade(taker, maker, maker.Price, qty, dst)
 		if trackMakers {
+			rank, _ := e.book.Rank(maker.ID)
 			if makerOrders == nil {
 				makerOrders = e.fokMakerMap()
 			}
-			makerOrders[maker.ID] = maker
+			makerOrders[maker.ID] = fokMaker{maker, rank}
 		}
 
 		if maker.IsFilled() {
@@ -1932,8 +1938,8 @@ func (e *Engine) wouldCross(order *types.Order) bool {
 // neither order. matchProRata never called takerSTP at all, which meant pro-rata
 // silently overrode the venue's self-trade-prevention configuration.
 // docs/DIFFERENTIAL-FINDINGS.md §5.
-func (e *Engine) matchProRata(taker *types.Order, dst []types.Trade) ([]types.Trade, map[int64]*types.Order) {
-	var makerOrders map[int64]*types.Order
+func (e *Engine) matchProRata(taker *types.Order, dst []types.Trade) ([]types.Trade, map[int64]fokMaker) {
+	var makerOrders map[int64]fokMaker
 	trackMakers := taker.TimeInForce == types.TIFFillOrKill
 	start := len(dst)
 	if trackMakers {
@@ -2000,10 +2006,11 @@ func (e *Engine) matchProRata(taker *types.Order, dst []types.Trade) ([]types.Tr
 					}
 					dst = e.executeTrade(taker, maker, price, a, dst)
 					if trackMakers {
+						rank, _ := e.book.Rank(maker.ID)
 						if makerOrders == nil {
 							makerOrders = e.fokMakerMap()
 						}
-						makerOrders[maker.ID] = maker
+						makerOrders[maker.ID] = fokMaker{maker, rank}
 					}
 					if maker.IsFilled() {
 						_, _ = e.book.Remove(maker.ID)
@@ -2244,6 +2251,7 @@ type icebergSave struct {
 	status    types.OrderStatus
 	hidden    int64
 	refills   int64
+	rank      uint64 // its queue rank before the walk; see orderbook.Restore
 	// restored is set when the reversal loop has reached this iceberg's first
 	// print and put it back. It is what makes the restore happen once and at the
 	// right moment: the loop skips this order's later prints, and
@@ -2272,7 +2280,9 @@ func (e *Engine) saveIceberg(makerID int64) {
 			return
 		}
 	}
+	rank, _ := e.book.Rank(makerID)
 	e.icebergSaves = append(e.icebergSaves, icebergSave{
+		rank:      rank,
 		ib:        ib,
 		quantity:  ib.Order.Quantity,
 		filled:    ib.Order.FilledQty,
@@ -2300,15 +2310,9 @@ func (e *Engine) savedIceberg(orderID int64) *icebergSave {
 // restoreIceberg puts one iceberg back as it was — displayed slice, fill counters,
 // status, reserve, refill counter and registry entry — and marks the save spent.
 //
-// Called from the reversal loop at the iceberg's FIRST print, so the slice re-enters
-// its level exactly where reverseTrade would have re-added an ordinary maker
-// consumed at that moment. Everything about the order is restored EXCEPT queue
-// position, which follows reverseTrade's rule rather than an iceberg-only one: a
-// re-added order goes to the back of what is in the level at that instant. For a
-// failing fill-or-kill that reached the whole level, that reproduces the level's
-// original order; where a self-trade-prevention decrement left an untouched maker
-// resting mid-level, the restored orders re-enter behind it, which is what an
-// ordinary maker already does. docs/PINNED-DEFECTS.md §8.
+// Called from the reversal loop at the iceberg's first print. Queue position is
+// restored too, by the same rule as for an ordinary maker in reverseTrade: the slice
+// goes back at the rank it held before the walk. docs/PINNED-DEFECTS.md §14.
 //
 // The resting slice is REMOVED before the saved one is added rather than mutated in
 // place, because the walk may have inherited a half-consumed slice and re-added a
@@ -2324,7 +2328,7 @@ func (e *Engine) restoreIceberg(s *icebergSave) {
 	s.ib.Hidden = s.hidden
 	s.ib.RestoreRefills(s.refills)
 	e.icebergOrders[s.ib.Order.ID] = s.ib
-	_ = e.book.Add(s.ib.Order)
+	e.book.Restore(s.ib.Order, s.rank)
 	s.restored = true
 }
 
@@ -2338,8 +2342,8 @@ func (e *Engine) wasIcebergRestored(orderID int64) bool {
 }
 
 // reverseTrade unwinds a single trade against a maker (FOK failure path),
-// restoring the maker's quantities, its resting level total, and re-adding it to
-// the book if it had been fully consumed.
+// restoring the maker's quantities, its resting level total, and, if it had been fully
+// consumed, its place in the queue.
 //
 // PRECONDITION: the maker still carries the fills this print made against it. It is
 // stated here because it is not free — types.IcebergOrder.Refill breaks it by
@@ -2348,14 +2352,12 @@ func (e *Engine) wasIcebergRestored(orderID int64) bool {
 // reversal primitive every future path inherits, so a special case for one order
 // type in it is a special case the bust path, a replication rewind and an auction
 // unwind would each have to know about. docs/PINNED-DEFECTS.md §3.3.
-func (e *Engine) reverseTrade(tr types.Trade, makerOrders map[int64]*types.Order) {
-	maker, ok := makerOrders[tr.MakerOrderID]
+func (e *Engine) reverseTrade(tr types.Trade, makerOrders map[int64]fokMaker) {
+	saved, ok := makerOrders[tr.MakerOrderID]
 	if !ok {
-		maker, ok = e.book.Get(tr.MakerOrderID)
+		return // every print of a fill-or-kill walk records its maker
 	}
-	if !ok {
-		return
-	}
+	maker := saved.order
 
 	maker.RemainingQty += tr.Quantity
 	maker.FilledQty -= tr.Quantity
@@ -2373,8 +2375,8 @@ func (e *Engine) reverseTrade(tr types.Trade, makerOrders map[int64]*types.Order
 		// correct for reuse by any future reversal path.
 		e.book.RestoreOrderQuantity(maker.ID, tr.Quantity)
 	} else {
-		// Was fully consumed and removed: put it back (Add uses RemainingQty).
-		_ = e.book.Add(maker)
+		// Was fully consumed and removed: put it back where it was in the queue.
+		e.book.Restore(maker, saved.rank)
 	}
 }
 
