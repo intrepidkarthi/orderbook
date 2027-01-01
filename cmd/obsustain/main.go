@@ -10,7 +10,9 @@
 //	go build -o obsustain ./cmd/obsustain
 //	GOGC=800 ./obsustain -duration 10m -interval 1m
 //
-// Every sample includes one clock read, so the figures are an upper bound.
+// Every sample includes one clock read, so the figures are an upper bound. The first
+// line printed says what that read costs and the smallest step the clock can show,
+// which on Windows is usually 100 ns.
 package main
 
 import (
@@ -60,6 +62,9 @@ func run(c config, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	cost, step := clockCost()
+	fmt.Fprintf(w, "%s %s/%s  %d CPUs  GOGC %q  clock read %d ns, smallest step %d ns\n",
+		runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), os.Getenv("GOGC"), cost, step)
 	var total summary
 	var cur histogram
 	start := time.Now()
@@ -74,15 +79,15 @@ func run(c config, w io.Writer) error {
 		if total.ops&1023 != 0 {
 			continue
 		}
-		now := time.Now()
-		done := now.Sub(start) >= c.duration
-		if now.Sub(from) < c.interval && !done {
+		at := time.Now()
+		done := at.Sub(start) >= c.duration
+		if at.Sub(from) < c.interval && !done {
 			continue
 		}
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
 		fmt.Fprintf(w, "%8s  %s  %5.0fk ops/s  resting %d  heap %d MB  gc %d\n",
-			now.Sub(start).Round(time.Second), cur.String(), float64(cur.n)/now.Sub(from).Seconds()/1000,
+			at.Sub(start).Round(time.Second), cur.String(), float64(cur.n)/at.Sub(from).Seconds()/1000,
 			s.e.Book().Count(), m.HeapAlloc>>20, m.NumGC)
 		cur, from = histogram{}, time.Now()
 		if done {
@@ -92,6 +97,23 @@ func run(c config, w io.Writer) error {
 	fmt.Fprintf(w, "%8s  %s  ops %d  trades %d  refused fill-or-kills %d\n",
 		"total", total.lat.String(), total.ops, total.trades, total.refused)
 	return nil
+}
+
+// clockCost measures the clock itself: the mean cost of a read and the smallest change
+// two reads in a row can show.
+func clockCost() (cost, step int64) {
+	const n = 200_000
+	step = int64(time.Hour)
+	start := now()
+	last := start
+	for range n {
+		t := now()
+		if d := t - last; d > 0 {
+			step = min(step, d)
+		}
+		last = t
+	}
+	return (last - start) / n, step
 }
 
 // stream is the order flow: about 44% new resting orders, 44% cancels and 12% takers, a
@@ -174,10 +196,10 @@ func (s *stream) take(fok bool, t *summary) (time.Duration, error) {
 }
 
 func (s *stream) match(o *types.Order, t *summary) (time.Duration, types.OrderStatus) {
-	start := time.Now()
+	start := now()
 	var status types.OrderStatus
 	s.buf, status, _ = s.e.Match(o, s.buf[:0])
-	d := time.Since(start)
+	d := time.Duration(now() - start)
 	t.trades += uint64(len(s.buf))
 	return d, status
 }
@@ -193,9 +215,9 @@ func (s *stream) cancel() time.Duration {
 		if _, ok := s.e.Book().Get(r.id); !ok {
 			continue
 		}
-		start := time.Now()
+		start := now()
 		_, _ = s.e.Cancel(r.id, r.user)
-		return time.Since(start)
+		return time.Duration(now() - start)
 	}
 }
 
