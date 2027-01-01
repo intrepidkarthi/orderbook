@@ -30,6 +30,8 @@ import "math/bits"
 type orderIndex struct {
 	buckets []*indexEntry
 	shift   uint
+	mult    uint64 // fibHash, or 1<<shift for dense ids; see setBuckets
+	dense   bool
 	count   int
 	free    *indexEntry
 }
@@ -49,12 +51,17 @@ const fibHash = 0x9E3779B97F4A7C15
 // chains short without wasting much memory.
 const maxLoad = 70
 
-func newOrderIndex(hint int) *orderIndex {
+// newOrderIndex sizes an index for hint entries. dense says the keys are one increasing
+// counter, as an engine's order ids are, and are to be indexed by their low bits:
+// consecutive orders then land on neighbouring buckets, and, because a book allocates
+// entries in the order it adds, on neighbouring entries too. Ids somebody else assigns
+// are better hashed (docs/BOOK-INDEX.md §4.2), so that stays the default.
+func newOrderIndex(hint int, dense bool) *orderIndex {
 	n := 1 << uint(bits.Len(uint(max(hint, 1))))
 	if n < 8 {
 		n = 8
 	}
-	oi := &orderIndex{}
+	oi := &orderIndex{dense: dense}
 	oi.setBuckets(make([]*indexEntry, n))
 	return oi
 }
@@ -63,10 +70,16 @@ func (oi *orderIndex) setBuckets(b []*indexEntry) {
 	oi.buckets = b
 	// len(b) is a power of two, so the top log2(len) bits of the product index it.
 	oi.shift = uint(64 - bits.TrailingZeros(uint(len(b))))
+	// Multiplying by 1<<shift and shifting back leaves the low log2(len) bits. So both
+	// modes are the one multiply and shift in index, and neither pays for a branch.
+	oi.mult = fibHash
+	if oi.dense {
+		oi.mult = 1 << oi.shift
+	}
 }
 
 func (oi *orderIndex) index(key int64) uint64 {
-	return (uint64(key) * fibHash) >> oi.shift
+	return (uint64(key) * oi.mult) >> oi.shift
 }
 
 func (oi *orderIndex) get(key int64) (*node, bool) {

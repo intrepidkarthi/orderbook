@@ -200,6 +200,12 @@ type Config struct {
 	// nil => time.Now. Inject a deterministic clock to make snapshots byte-identical
 	// under replay.
 	Clock func() time.Time
+	// DenseIDs says this book's order ids come from one increasing counter, as the
+	// engine's do, so its index uses their low bits and consecutive orders land side by
+	// side in memory. Leave it false for ids someone else assigns, such as an exchange
+	// feed's order references. Wrong either way it is slower, never incorrect
+	// (docs/BOOK-INDEX.md §9).
+	DenseIDs bool
 }
 
 // New builds an empty order book.
@@ -220,7 +226,7 @@ func New(config Config) *OrderBook {
 		symbol:    config.Symbol,
 		bids:      ladder{sign: 1},
 		asks:      ladder{sign: -1},
-		nodes:     newOrderIndex(config.IndexHint),
+		nodes:     newOrderIndex(config.IndexHint, config.DenseIDs),
 		perUser:   newUserTable(),
 		maxOrders: config.MaxOrders,
 		clock:     config.Clock,

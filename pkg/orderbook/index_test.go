@@ -11,7 +11,7 @@ import (
 // collisions, and reuse after deletion.
 
 func TestOrderIndexRoundTrip(t *testing.T) {
-	oi := newOrderIndex(8)
+	oi := newOrderIndex(8, false)
 	nodes := make([]node, 100)
 	for i := range nodes {
 		oi.put(int64(i+1), &nodes[i])
@@ -40,7 +40,7 @@ func TestOrderIndexRoundTrip(t *testing.T) {
 // there loses orders silently, which in a book means orders that can never be
 // cancelled.
 func TestOrderIndexGrowsWithoutLosingEntries(t *testing.T) {
-	oi := newOrderIndex(8) // deliberately tiny, so this grows many times
+	oi := newOrderIndex(8, false) // deliberately tiny, so this grows many times
 	const n = 10_000
 	nodes := make([]node, n)
 	for i := range nodes {
@@ -60,7 +60,7 @@ func TestOrderIndexGrowsWithoutLosingEntries(t *testing.T) {
 }
 
 func TestOrderIndexDelete(t *testing.T) {
-	oi := newOrderIndex(64)
+	oi := newOrderIndex(64, false)
 	nodes := make([]node, 50)
 	for i := range nodes {
 		oi.put(int64(i+1), &nodes[i])
@@ -91,7 +91,7 @@ func TestOrderIndexDelete(t *testing.T) {
 // TestOrderIndexRecyclesEntries — the free list is why steady-state churn does not
 // allocate. If it leaks, a long-running venue allocates one entry per cancel forever.
 func TestOrderIndexRecyclesEntries(t *testing.T) {
-	oi := newOrderIndex(1024)
+	oi := newOrderIndex(1024, false)
 	nodes := make([]node, 500)
 	for i := range nodes {
 		oi.put(int64(i+1), &nodes[i])
@@ -125,7 +125,7 @@ func TestOrderIndexRecyclesEntries(t *testing.T) {
 // TestOrderIndexHandlesCollisions forces two keys into one bucket, which is the
 // case a chained table exists to handle and the one a bad delete breaks.
 func TestOrderIndexHandlesCollisions(t *testing.T) {
-	oi := newOrderIndex(8)
+	oi := newOrderIndex(8, false)
 	// With 8 buckets the index is the top 3 bits of key*fibHash. Find three keys
 	// that share a bucket rather than assuming which ones do.
 	var same []int64
@@ -157,7 +157,7 @@ func TestOrderIndexHandlesCollisions(t *testing.T) {
 }
 
 func TestOrderIndexPutReplaces(t *testing.T) {
-	oi := newOrderIndex(16)
+	oi := newOrderIndex(16, false)
 	a, b := &node{}, &node{}
 	oi.put(7, a)
 	oi.put(7, b)
@@ -170,7 +170,7 @@ func TestOrderIndexPutReplaces(t *testing.T) {
 }
 
 func TestOrderIndexEach(t *testing.T) {
-	oi := newOrderIndex(8)
+	oi := newOrderIndex(8, false)
 	nodes := make([]node, 200)
 	for i := range nodes {
 		oi.put(int64(i+1), &nodes[i])

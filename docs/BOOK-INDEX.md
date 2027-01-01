@@ -362,3 +362,44 @@ publisher that has once fallen fully behind holds up to 2 × 65,536 slots, about
 per symbol at `obgw`'s depth. A stalled queue also holds up to twice as many events
 before it drops any. `TestAStalledPumpShiftsTheQueueRarely` counts the cuts; with the old
 condition put back it fails at every depth.
+
+## 9. The dense index again, without the branch (2027-01-01)
+
+### 9.1 The design
+
+§6 left two ways forward: an index of its own for the engine's book, or accepting the
+trade. This is a third. What §5 cost the hashed path was a branch in every lookup, and
+the branch is not needed. The index of a key is
+
+```
+(key * mult) >> shift          shift = 64 - log2(buckets)
+```
+
+With `mult = 2^64/φ` that is Fibonacci hashing, as today. With `mult = 1 << shift` the
+multiplication moves the key's low bits to the top and the shift brings them back, which
+is the low-bit index of §5. **Both modes run the same instructions on different data.**
+
+`orderbook.Config.DenseIDs` and its use by `matching.NewEngine` are §5's. What changes
+for a book that does not set it: the multiplier is loaded from the index, beside the
+shift it already loads, where it was a constant in the code. So this does **not** meet
+§6.3's condition that the hashed path be left alone entirely, and it has to pass the
+measurement instead.
+
+§5 said colliding ids are "not an input anyone controls". Not quite: a client that
+cancels all but one order in every `buckets` leaves ids that share a bucket. That is
+131,072 accepted orders for each extra link at the default size, and only if nobody else
+trades in between, so the orders themselves cost a venue far more than the link does.
+
+### 9.2 The rule, set before any CI data
+
+§5.1's rule with §6.1's allowance, unchanged, against `main` at `81c90c6`, three new
+dispatches of each:
+
+- `bench-gate.yml` `compare`: `TapeReplay/sink=nil` **≤ 0.95 in all three**, and none of
+  `MatchInto`, `CancelReplaceInto`, `LevelChurn` fails.
+- `itch-ab.yml`: median paired ratio **≤ 1.01 in all three**, identical books. With 20
+  ABBA pairs rather than 10, because §6.2's third run missed by 0.2% with pairs that
+  ranged from 0.886 to 1.200. The threshold stays where it was.
+
+Both pass, it is proposed for merging. Either fails, it is not, and this section says so.
+None of §6's runs count towards it.
