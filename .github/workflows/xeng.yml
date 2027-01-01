@@ -48,14 +48,14 @@ jobs:
         working-directory: bench/xeng/geseq
         run: go build -mod=readonly -trimpath -o "$BIN/geseq" .
 
-      - name: OrderBook-rs
-        continue-on-error: true
-        working-directory: bench/xeng/orderbook-rs
+      - name: Older builds and toolchains
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          cargo build --release --locked
-          cp target/release/xeng-orderbook-rs "$BIN/orderbook-rs"
+          git fetch -q --depth 1 origin tag v0.29.0
+          git worktree add -q "$RUNNER_TEMP/v29" v0.29.0
+          (cd "$RUNNER_TEMP/v29" && go build -o "$BIN/self-v29" ./cmd/xeng)
+          GOTOOLCHAIN=go1.27.1 go build -o "$BIN/self-go1271" ./cmd/xeng
+          (cd bench/xeng/geseq && GOTOOLCHAIN=go1.27.1 go build -mod=readonly -trimpath -o "$BIN/geseq-go1271" .)
+          go version -m "$BIN/self-go1271" | head -1; go version -m "$BIN/xeng" | head -1
 
       - name: CppTrader
         continue-on-error: true
@@ -68,56 +68,49 @@ jobs:
           cmake --build "$RUNNER_TEMP/build-cpptrader" -j
           cp "$RUNNER_TEMP/build-cpptrader/cpptrader-xeng" "$BIN/cpptrader"
 
-      - name: Replay, interleaved
+      - name: Diagnose
         env:
           ROUNDS: ${{ inputs.rounds }}
         run: |
-          engines=(self geseq orderbook-rs cpptrader)
-          declare -A bin=([self]="$BIN/xeng-self run" [geseq]="$BIN/geseq" [orderbook-rs]="$BIN/orderbook-rs" [cpptrader]="$BIN/cpptrader")
-          mkdir -p out
-          n=${#engines[@]}
-          for r in $(seq 1 "$ROUNDS"); do
-            # Rotate the order each round, so no engine always runs first or last.
-            for k in $(seq 0 $((n - 1))); do
-              e=${engines[$(( (k + r) % n ))]}
-              exe=${bin[$e]%% *}
-              if [ ! -x "$exe" ]; then
-                continue
-              fi
-              ${bin[$e]} < tape.txt > "out/$e-$r.out" 2> "out/$e-$r.err" || echo "$e round $r exited $?" | tee -a out/failures.txt
-            done
-          done
-          ls out | head -50
-
-      - name: Table
-        run: |
-          args=()
-          for e in self geseq orderbook-rs cpptrader; do
-            found=0
-            for f in out/$e-*.out; do
-              [ -e "$f" ] && { args+=("$e=$f"); found=1; }
-            done
-            [ $found = 1 ] || args+=("$e=out/$e-not-built.out")
-          done
           {
-            echo "### Cross-engine replay of bench-basic-v1"
-            echo
-            "$BIN/xeng" table "$TAPE" "$DIGEST" "${args[@]}"
-            echo
-            echo "Runner CPU: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) vCPUs. Rounds: ${{ inputs.rounds }}, interleaved, rotated."
-            echo "Commit: \`${GITHUB_SHA}\`. A shared runner, one tape: this table ranks nothing outside itself (CROSS-ENGINE.md §1)."
-            if [ -s out/failures.txt ]; then echo; echo '```'; cat out/failures.txt; echo '```'; fi
-            for f in out/*-1.err; do
-              [ -s "$f" ] && { echo; echo "\`$f\`:"; echo '```'; head -20 "$f"; echo '```'; }
-            done
+          echo '### THROWAWAY: why the Go engines fell behind'
+          echo '```'
+          lscpu | grep -E 'Model name|^L[123]|^CPU\(s\)|Hypervisor'; uname -r
+          echo "image $ImageOS $ImageVersion"
+          echo "clocksource $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+          for k in enabled defrag shmem_enabled; do echo "thp $k: $(cat /sys/kernel/mm/transparent_hugepage/$k)"; done
+          cat > "$RUNNER_TEMP/diag.py" <<'PY'
+          import os, subprocess, statistics as st, sys
+          B, N = os.environ['BIN'], int(os.environ['ROUNDS'])
+          X, G, C = [B+'/xeng-self','run'], [B+'/geseq'], [B+'/cpptrader']
+          V = {
+            'self':            (X, {}), 'self v0.29.0':   ([B+'/self-v29','run'], {}),
+            'self go1.27.1':   ([B+'/self-go1271','run'], {}), 'self GOGC=off':  (X, {'GOGC':'off'}),
+            'self procs=1':    (X, {'GOMAXPROCS':'1'}), 'self pinned':    (['taskset','-c','1']+X, {}),
+            'geseq':           (G, {}), 'geseq go1.27.1': ([B+'/geseq-go1271'], {}),
+            'geseq GOGC=off':  (G, {'GOGC':'off'}), 'geseq pinned':   (['taskset','-c','1']+G, {}),
+            'cpptrader':       (C, {}), 'cpptrader pinned': (['taskset','-c','1']+C, {}),
+          }
+          def faults(cmd, env):
+              import resource
+              a = resource.getrusage(resource.RUSAGE_CHILDREN).ru_minflt
+              subprocess.run(cmd, stdin=open('tape.txt'), stdout=subprocess.DEVNULL, env=env)
+              return resource.getrusage(resource.RUSAGE_CHILDREN).ru_minflt - a
+          for thp in ('asis', 'always', 'never'):
+              if thp != 'asis':
+                  subprocess.run(f'echo {thp} | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null', shell=True, check=True)
+              names = list(V); t = {k: [] for k in names}
+              for r in range(N):
+                  for k in names[r % len(names):] + names[:r % len(names)]:
+                      cmd, env = V[k]
+                      out = subprocess.run(cmd, stdin=open('tape.txt'), capture_output=True, text=True, env={**os.environ, **env}).stdout
+                      t[k] += [int(l.split()[1]) / 1e6 for l in out.splitlines() if l.startswith('T ')]
+              base = st.median(t['cpptrader'])
+              print(f'--- THP {thp}')
+              for k in names:
+                  v = t[k]
+                  print(f'{k:17} n={len(v):3} median {st.median(v):6.2f}  min {min(v):6.2f}  max {max(v):6.2f}  x cpptrader {st.median(v)/base:5.2f}  faults {faults(V[k][0], {**os.environ, **V[k][1]})}')
+          PY
+          python3 "$RUNNER_TEMP/diag.py"
+          echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: xeng-outputs
-          path: |
-            out/*-1.out
-            out/*.err
-            out/failures.txt
-          if-no-files-found: ignore
