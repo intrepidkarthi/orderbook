@@ -403,3 +403,60 @@ dispatches of each:
 
 Both pass, it is proposed for merging. Either fails, it is not, and this section says so.
 None of §6's runs count towards it.
+
+### 9.3 Measured (2027-01-01): not merged
+
+Branch `perf/dense-index`, head `64ec823`.
+
+**`bench-gate.yml`**
+([53139594145](https://github.com/intrepidkarthi/orderbook/actions/runs/53139594145),
+[53139605268](https://github.com/intrepidkarthi/orderbook/actions/runs/53139605268),
+[53139616199](https://github.com/intrepidkarthi/orderbook/actions/runs/53139616199)),
+median ratios, allocations identical:
+
+| Benchmark | Run 1 (Xeon 6975P-C) | Run 2 (Xeon 8573C) | Run 3 (EPYC 9V45) |
+|---|---:|---:|---:|
+| `TapeReplay/sink=nil` | **0.732** | **0.740** | **0.747** |
+| `Engine_MatchInto` | 0.893 | 0.919 | 0.998 |
+| `Engine_CancelReplaceInto` | 0.957 | 0.954 | 0.933 |
+| `OrderBook_LevelChurn` | 1.008 | 1.012 | 1.005 |
+
+The first half passes.
+
+**`itch-ab.yml`**, 20 ABBA pairs each, identical books
+([53139596140](https://github.com/intrepidkarthi/orderbook/actions/runs/53139596140),
+[53139607100](https://github.com/intrepidkarthi/orderbook/actions/runs/53139607100),
+[53139618132](https://github.com/intrepidkarthi/orderbook/actions/runs/53139618132)):
+
+| Run | Base, ns/message | Head, ns/message | Median of 40 paired ratios | Range |
+|---|---:|---:|---:|---|
+| 1 | 10.23 | 10.27 | 1.006 | 0.965-1.043 |
+| 2 | 9.58 | 9.59 | 1.001 | 0.964-1.035 |
+| 3 | 4.62 | 4.73 | **1.017** | 0.933-1.091 |
+
+**The second half fails: run 3 is over 1.01.** Removing the branch did not remove the
+cost, if there is one to remove. By the rule, it is not merged.
+
+### 9.4 The gain does not show under steady load either
+
+This is the better reason. `cmd/obsustain` runs one engine for a while with 20,000 orders
+resting. Base and head alternated on a 2-vCPU VM:
+
+| Flow | p50, base → head | Commands a second |
+|---|---|---:|
+| cancels drawn from the whole book, `GOGC=100`, 3 pairs | 216 → 220 ns | -3.0% |
+| the same, `GOGC=800`, 4 pairs | 248 → 240 ns | -0.8% |
+| nine cancels in ten among the last 500 orders, `GOGC=800`, 4 pairs | 204 → 200 ns | +1.0% |
+
+None of these is a 26% gain, and none is clearly a gain. (The last row used a patched
+copy of the tool.) The likely explanation was that the tape starts a new engine for every
+replay, so that the gain would be in touching the index's memory for the first time. **It
+is not that**: replaying the tape on an engine that had already taken 300,000 orders
+still gave 0.82, against 0.79 on a new one on the same machine. What the tape has and
+steady flow lacks is not established. It holds 3,400 orders rather than 20,000 and aims
+three cancels in four at the last 24 commands.
+
+**What follows.** `TapeReplay` has decided every index and book change since v0.28.0. It
+can show a large gain that a longer run on a larger book does not. A candidate for the
+match path should be shown on both before it is believed, and §3's rule had only the
+first.
