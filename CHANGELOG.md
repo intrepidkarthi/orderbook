@@ -21,6 +21,9 @@ versions may include breaking changes).
 - **`matching.SemanticsVersion` 5 → 6**, for the fix below. A log written by an earlier
   build is refused rather than replayed into a different queue: take a snapshot on the
   old build and start from it, or see [`docs/RUNBOOKS.md`](docs/RUNBOOKS.md).
+- **The documents say that the durable log does not work on Windows**, where segment
+  rotation and directory syncs are refused and `cmd/obgw` halts or does not start
+  ([`docs/PRODUCTION-READINESS.md`](docs/PRODUCTION-READINESS.md)). Use WSL2.
 - **The cross-engine comparison runs at both transparent-huge-page settings.** It
   moves the Go engines' times by up to 2.5× and CppTrader's not at all, and no earlier
   run recorded it; the README's table now shows both ([`docs/CROSS-ENGINE.md`](docs/CROSS-ENGINE.md) §13).
