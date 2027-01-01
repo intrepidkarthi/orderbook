@@ -33,84 +33,19 @@ jobs:
           go-version: "1.27"
           cache: true
 
-      - name: This engine
+      - name: Sustained
         run: |
-          mkdir -p "$BIN"
-          go build -o "$BIN/xeng" ./cmd/xeng
-          ln -s "$BIN/xeng" "$BIN/xeng-self"
-          "$BIN/xeng" export "$TAPE" > tape.txt
-          head -2 tape.txt
-
-      # Each third-party build may fail on its own; a missing engine is reported in
-      # the table as missing, not as the job failing.
-      - name: geseq/orderbook
-        continue-on-error: true
-        working-directory: bench/xeng/geseq
-        run: go build -mod=readonly -trimpath -o "$BIN/geseq" .
-
-      - name: Older builds and toolchains
-        run: |
-          git fetch -q --depth 1 origin tag v0.29.0
-          git worktree add -q "$RUNNER_TEMP/v29" v0.29.0
-          (cd "$RUNNER_TEMP/v29" && go build -o "$BIN/self-v29" ./cmd/xeng)
-          GOTOOLCHAIN=go1.27.1 go build -o "$BIN/self-go1271" ./cmd/xeng
-          (cd bench/xeng/geseq && GOTOOLCHAIN=go1.27.1 go build -mod=readonly -trimpath -o "$BIN/geseq-go1271" .)
-          go version -m "$BIN/self-go1271" | head -1; go version -m "$BIN/xeng" | head -1
-
-      - name: CppTrader
-        continue-on-error: true
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q binutils-dev uuid-dev libssl-dev
-          bench/xeng/cpptrader/fetch.sh "$RUNNER_TEMP/CppTrader"
-          cmake -S bench/xeng/cpptrader -B "$RUNNER_TEMP/build-cpptrader" \
-            -DCMAKE_BUILD_TYPE=Release -DCPPTRADER_DIR="$RUNNER_TEMP/CppTrader"
-          cmake --build "$RUNNER_TEMP/build-cpptrader" -j
-          cp "$RUNNER_TEMP/build-cpptrader/cpptrader-xeng" "$BIN/cpptrader"
-
-      - name: Diagnose
-        env:
-          ROUNDS: ${{ inputs.rounds }}
-        run: |
+          mkdir -p "$BIN"; go build -o "$BIN/obsustain" ./cmd/obsustain
           {
-          echo '### THROWAWAY: why the Go engines fell behind'
-          echo '```'
-          lscpu | grep -E 'Model name|^L[123]|^CPU\(s\)|Hypervisor'; uname -r
-          echo "image $ImageOS $ImageVersion"
-          echo "clocksource $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
-          for k in enabled defrag shmem_enabled; do echo "thp $k: $(cat /sys/kernel/mm/transparent_hugepage/$k)"; done
-          cat > "$RUNNER_TEMP/diag.py" <<'PY'
-          import os, subprocess, statistics as st, sys
-          B, N = os.environ['BIN'], int(os.environ['ROUNDS'])
-          X, G, C = [B+'/xeng-self','run'], [B+'/geseq'], [B+'/cpptrader']
-          V = {
-            'self':            (X, {}), 'self v0.29.0':   ([B+'/self-v29','run'], {}),
-            'self go1.27.1':   ([B+'/self-go1271','run'], {}), 'self GOGC=off':  (X, {'GOGC':'off'}),
-            'self procs=1':    (X, {'GOMAXPROCS':'1'}), 'self pinned':    (['taskset','-c','1']+X, {}),
-            'geseq':           (G, {}), 'geseq go1.27.1': ([B+'/geseq-go1271'], {}),
-            'geseq GOGC=off':  (G, {'GOGC':'off'}), 'geseq pinned':   (['taskset','-c','1']+G, {}),
-            'cpptrader':       (C, {}), 'cpptrader pinned': (['taskset','-c','1']+C, {}),
-          }
-          def faults(cmd, env):
-              import resource
-              a = resource.getrusage(resource.RUSAGE_CHILDREN).ru_minflt
-              subprocess.run(cmd, stdin=open('tape.txt'), stdout=subprocess.DEVNULL, env=env)
-              return resource.getrusage(resource.RUSAGE_CHILDREN).ru_minflt - a
-          for thp in ('asis', 'always', 'never'):
-              if thp != 'asis':
-                  subprocess.run(f'echo {thp} | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null', shell=True, check=True)
-              names = list(V); t = {k: [] for k in names}
-              for r in range(N):
-                  for k in names[r % len(names):] + names[:r % len(names)]:
-                      cmd, env = V[k]
-                      out = subprocess.run(cmd, stdin=open('tape.txt'), capture_output=True, text=True, env={**os.environ, **env}).stdout
-                      t[k] += [int(l.split()[1]) / 1e6 for l in out.splitlines() if l.startswith('T ')]
-              base = st.median(t['cpptrader'])
-              print(f'--- THP {thp}')
-              for k in names:
-                  v = t[k]
-                  print(f'{k:17} n={len(v):3} median {st.median(v):6.2f}  min {min(v):6.2f}  max {max(v):6.2f}  x cpptrader {st.median(v)/base:5.2f}  faults {faults(V[k][0], {**os.environ, **V[k][1]})}')
-          PY
-          python3 "$RUNNER_TEMP/diag.py"
+          echo '### THROWAWAY: runtime settings under sustained load'; echo '```'
+          lscpu | grep 'Model name'; uname -r
+          for round in 1 2; do
+            for thp in madvise always; do
+              echo $thp | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null
+              for g in 100 200 400 800 1600; do
+                echo "r$round thp=$thp GOGC=$g $(GOGC=$g "$BIN/obsustain" -duration 50s -interval 25s | tail -2 | tr -s ' ' | tr '\n' '|')"
+              done
+            done
+          done
           echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
