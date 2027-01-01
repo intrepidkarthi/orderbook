@@ -908,8 +908,8 @@ func TestFailingFOKRestoresAnIcebergAtItsOwnPlaceInTheQueue(t *testing.T) {
 //
 // The generator is deliberately narrow, and each exclusion is a case where a rejected
 // command legitimately changes a level: every account is distinct, so no self-trade
-// prevention fires (a DECREMENT leaves an untouched maker resting mid-level while the
-// reversal re-adds behind it); no OCO, whose leg a rejected fill-or-kill does cancel
+// prevention fires (TestRejectedFOKKeepsTheQueueUnderSelfTradePrevention covers that);
+// no OCO, whose leg a rejected fill-or-kill does cancel
 // by design (TestFailingFOKCancelsAnOCOStopLeg); and FIFO allocation, because
 // pro-rata prints within a level in allocation order rather than arrival order.
 // Inside those bounds a refusal must be invisible.

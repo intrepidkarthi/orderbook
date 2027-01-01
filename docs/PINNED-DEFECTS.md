@@ -260,6 +260,8 @@ Stated generally, and this is the acceptance rule rather than the example:
 > position**, which the restored slice forfeits to the tail of its level exactly as
 > `reverseTrade`'s own re-add already does for an ordinary maker.
 
+**The exception for queue position is gone: see §14.**
+
 "Exactly as `reverseTrade`'s own re-add already does" is a stronger constraint than it
 looks, and the code shipped for review did not meet it: `reverseTrade` re-adds each
 maker **at its own print**, so where the restore happens in the reversal is queue
@@ -697,7 +699,7 @@ Three entries, in the same commit:
 
 | Rule | Why it will look like a bug |
 |---|---|
-| A restored iceberg re-enters at the **back** of its price level *as that level stands at the moment of its own first reversed print* | The client did nothing wrong and can still lose queue position to a stranger's rejected order — behind a maker a self-trade-prevention decrement left resting mid-level, for instance. It is the behaviour `reverseTrade` already has for every ordinary maker it puts back (`OrderBook.Add` appends to the tail), and making the iceberg the one order type that keeps priority through a reversal would be the inconsistency. **The words in italics were not in this row as written, and the code shipped without them was wrong**: it restored every iceberg before the reversal loop, which put it back ahead of makers that had been resting in FRONT of it. §13.6 |
+| A maker a refused fill-or-kill consumed comes back **at its own place in the queue**, ahead of orders that never left the level | It reads as an order jumping ahead. It is an order that was already ahead. This row used to say the opposite, as a rule; §14 is why that was wrong |
 | A restored iceberg keeps its **`UpdatedAt`** from the command that was rejected | It reads as a modification that never happened. Rewinding a timestamp is not restoring a datum, it is inventing one; `reverseTrade` does not rewind it either |
 | A rejected fill-or-kill still leaves the **taker's** own `FilledQty` positive | Half the family is fixed and half is not, in one branch. §9 pins it, with a measurement: it is a much wider consumer-visible change than either fix here and it is not this slice's |
 | An order is announced `ACCEPTED` and later `CANCELED` **with `Order.Status == REJECTED`** | The kind and the status disagree. The kind is what consumers switch on and means "removed"; the status is why. §4.3 |
@@ -1141,3 +1143,50 @@ here did not find one — a level dropped from the price vector while its order 
 rests is invisible to the invariant, as predicted (`OrderBook.Orders()` walks the price
 vectors), but it is caught by `book-membership` and by the mirror, not by the level
 comparison.
+
+## 14. Queue position was the sender's to take (issue #31, fixed 2027-01-01)
+
+**What was wrong.** §3.4 and §8 accepted that a maker put back by a refused
+fill-or-kill goes to the back of its level, and called that a cost to the maker. They
+missed who gains. Reported by [@Taz33m](https://github.com/Taz33m) in
+[#31](https://github.com/intrepidkarthi/orderbook/issues/31), under the default
+self-trade mode:
+
+```
+Alice sells 5 at 100, then Bob sells 5 at 100.
+Bob sends a fill-or-kill buy for 10 at 100. It trades with Alice, meets Bob's own
+order, and is REJECTED.
+Carol buys 5 at 100.            before: she trades with Bob      now: with Alice
+```
+
+Bob moved ahead of Alice with an order that never traded. The makers ahead of his own
+order were consumed, his was not, and they were appended behind it. `CANCEL_BOTH` did
+the same for any order resting behind the sender's, and pro-rata did it too. The other
+three modes did not: a taker they refuse has emptied every level it reached, so
+appending in print order rebuilt the queue.
+
+**The rule now.** Each resting order carries the book's sequence number from when it
+joined its level (`OrderBook.Rank`). A fill-or-kill walk notes it for every maker it
+trades with, icebergs included, and a refusal puts each back by it
+(`OrderBook.Restore`). Where the reversal loop meets a maker no longer matters, which
+was §13.6's fix; the rank replaces it. Pushing makers back at the *front* would have
+fixed price-time matching and broken pro-rata, where they are not taken from the front.
+
+Self-trade prevention's own removals still stand, as §9 decided.
+
+**Why nothing caught it.** Three oracles were looking and none could see it:
+
+| Oracle | Why it was green | Now |
+|---|---|---|
+| `internal/refmatch` | the model appended too, so it agreed with the engine | it restores the arrival number |
+| `TestDifferentialTape` | with only the model corrected it **stayed green**: no tape refuses a fill-or-kill partway down a level it had traded in | `TestDifferentialRefusedFOKs`, 40 crowded tapes; 28 fail on the old engine |
+| `internal/semcheck` | it had refusals and self-matches, never one after a trade at the same level | two scenarios; 32 of their lines move if the fix is reverted |
+
+`TestRejectedFOKPreservesEveryLevelsQueueOrder` had excluded self-trade prevention on
+purpose, naming this effect as legitimate.
+`TestRejectedFOKKeepsTheQueueUnderSelfTradePrevention` covers what it left out: all five
+modes, both allocation policies, icebergs. It asserts that nobody else's order leaves a
+level and that what remains keeps its order.
+
+`matching.SemanticsVersion` is 6. A log in which such a refusal happened replays into a
+different queue.

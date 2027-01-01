@@ -1,4 +1,4 @@
-semantics 5
+semantics 6
 # The behaviour fingerprint. See docs/SEMANTICS-VERSION.md §5.
 # scenario/pos kind command | verdict | T[trades] E[events] | state last mark bid ask counters | digest
 
@@ -1206,20 +1206,72 @@ stp-iceberg/0013 SUBMIT      w4 S L 100x3 GTC         | NEW                     
 stp-iceberg/0014 SUBMIT      w4 B L 100x5 GTC+DECREMENT | NEW                          | T[] E[ACCEPTED#12/NEW/0 CANCELED#11/CANCELLED/0] | OPEN last=100 mark=0 bid=100:2 ask=- n=1 oid=12 tid=3 eid=34 | 931f99a9d262a5fc  # maker to zero: CANCELED, and the order reads CANCELLED to match
 stp-iceberg/0015 CANCEL_ALL  w4                       | CANCELLED n=1                | T[] E[CANCELED#12/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=12 tid=3 eid=35 | 3759950d25a48393
 
+== refused-fok-queue (fifo, stp=CANCEL_NEWEST, maxOrders=100000, shard=0)
+refused-fok-queue/0000 SUBMIT      q0 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#1/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:5 n=1 oid=1 tid=0 eid=1 | 3f2730dffb1a502f  # first in the queue
+refused-fok-queue/0001 ICEBERG     q1 S L 100x9 GTC disp3   | NEW                          | T[] E[ACCEPTED#2/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:8 n=2 oid=2 tid=0 eid=2 | 19a942cf2efdb7b4  # second
+refused-fok-queue/0002 SUBMIT      q2 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#3/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:13 n=3 oid=3 tid=0 eid=3 | ebd46a0f3c64a7c3  # third: the sender's own order
+refused-fok-queue/0003 SUBMIT      q2 S L 100x4 GTC         | NEW                          | T[] E[ACCEPTED#4/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:17 n=4 oid=4 tid=0 eid=4 | e959d25e1ab5743a  # fourth: another of the sender's
+refused-fok-queue/0004 SUBMIT      q3 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#5/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:22 n=5 oid=5 tid=0 eid=5 | 3843cba9c5660aff  # fifth, behind them
+refused-fok-queue/0005 SUBMIT      q2 B L 100x90 FOK+CANCEL_NEWEST | REJECTED:FOK_CANNOT_FILL     | T[] E[REJECTED#6/FOK_CANNOT_FILL/REJECTED/8] | OPEN last=0 mark=0 bid=- ask=100:22 n=5 oid=6 tid=2 eid=6 | a02af8ccc926e41d  # refused at its own order, having traded
+refused-fok-queue/0006 SUBMIT      q4 B L 100x6 GTC         | FILLED                       | T[3:100x5 b7 s1 m1 t7 B seq3 4:100x1 b7 s2 m2 t7 B seq4] E[ACCEPTED#7/FILLED/6 TRADE#7/100x5 TRADE#7/100x1] | OPEN last=100 mark=0 bid=- ask=100:16 n=4 oid=7 tid=4 eid=9 | 1fa67d255aa33d82  # fills from the front of the same queue
+refused-fok-queue/0007 SUBMIT      q5 B L 100x7 IOC         | FILLED                       | T[5:100x2 b8 s2 m2 t8 B seq5 6:100x5 b8 s3 m3 t8 B seq6] E[ACCEPTED#8/FILLED/7 TRADE#8/100x2 ACCEPTED#2/NEW/0 TRADE#8/100x5] | OPEN last=100 mark=0 bid=- ask=100:12 n=3 oid=8 tid=6 eid=13 | 879da2ed4205782b  # and the next
+refused-fok-queue/0008 CANCEL_ALL  q0                       | CANCELLED n=0                | T[] E[] | OPEN last=100 mark=0 bid=- ask=100:12 n=3 oid=8 tid=6 eid=13 | 879da2ed4205782b
+refused-fok-queue/0009 CANCEL_ALL  q1                       | CANCELLED n=1                | T[] E[CANCELED#2/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:9 n=2 oid=8 tid=6 eid=14 | 9d1c7608502f3a15
+refused-fok-queue/0010 CANCEL_ALL  q2                       | CANCELLED n=1                | T[] E[CANCELED#4/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:5 n=1 oid=8 tid=6 eid=15 | 78db1968755e7569
+refused-fok-queue/0011 CANCEL_ALL  q3                       | CANCELLED n=1                | T[] E[CANCELED#5/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=8 tid=6 eid=16 | 7de80a1c2d591162
+refused-fok-queue/0012 SUBMIT      q0 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#9/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:5 n=1 oid=9 tid=6 eid=17 | dc9eb921363b7b5b  # first in the queue
+refused-fok-queue/0013 ICEBERG     q1 S L 100x9 GTC disp3   | NEW                          | T[] E[ACCEPTED#10/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:8 n=2 oid=10 tid=6 eid=18 | 1a4522c02b0da56c  # second
+refused-fok-queue/0014 SUBMIT      q2 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#11/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:13 n=3 oid=11 tid=6 eid=19 | 450f0a296892fb33  # third: the sender's own order
+refused-fok-queue/0015 SUBMIT      q2 S L 100x4 GTC         | NEW                          | T[] E[ACCEPTED#12/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:17 n=4 oid=12 tid=6 eid=20 | 7a9e1a899598fe4f  # fourth: another of the sender's
+refused-fok-queue/0016 SUBMIT      q3 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#13/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:22 n=5 oid=13 tid=6 eid=21 | 23e177424eedd40f  # fifth, behind them
+refused-fok-queue/0017 SUBMIT      q2 B L 100x90 FOK+CANCEL_BOTH | REJECTED:FOK_CANNOT_FILL     | T[] E[REJECTED#14/FOK_CANNOT_FILL/REJECTED/8 CANCELED#11/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:17 n=4 oid=14 tid=8 eid=23 | 8c45d9a4a96ec559  # refused at its own order, having traded
+refused-fok-queue/0018 SUBMIT      q4 B L 100x6 GTC         | FILLED                       | T[9:100x5 b15 s9 m9 t15 B seq9 10:100x1 b15 s10 m10 t15 B seq10] E[ACCEPTED#15/FILLED/6 TRADE#15/100x5 TRADE#15/100x1] | OPEN last=100 mark=0 bid=- ask=100:11 n=3 oid=15 tid=10 eid=26 | 07a8e047bf2a67c7  # fills from the front of the same queue
+refused-fok-queue/0019 SUBMIT      q5 B L 100x7 IOC         | FILLED                       | T[11:100x2 b16 s10 m10 t16 B seq11 12:100x4 b16 s12 m12 t16 B seq12 13:100x1 b16 s13 m13 t16 B seq13] E[ACCEPTED#16/FILLED/7 TRADE#16/100x2 ACCEPTED#10/NEW/0 TRADE#16/100x4 TRADE#16/100x1] | OPEN last=100 mark=0 bid=- ask=100:7 n=2 oid=16 tid=13 eid=31 | 38e5d35fbdd9439b  # and the next
+refused-fok-queue/0020 CANCEL_ALL  q0                       | CANCELLED n=0                | T[] E[] | OPEN last=100 mark=0 bid=- ask=100:7 n=2 oid=16 tid=13 eid=31 | 38e5d35fbdd9439b
+refused-fok-queue/0021 CANCEL_ALL  q1                       | CANCELLED n=1                | T[] E[CANCELED#10/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:4 n=1 oid=16 tid=13 eid=32 | 42259e476931de7c
+refused-fok-queue/0022 CANCEL_ALL  q2                       | CANCELLED n=0                | T[] E[] | OPEN last=100 mark=0 bid=- ask=100:4 n=1 oid=16 tid=13 eid=32 | 42259e476931de7c
+refused-fok-queue/0023 CANCEL_ALL  q3                       | CANCELLED n=1                | T[] E[CANCELED#13/CANCELLED/1] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=16 tid=13 eid=33 | e89aac4b865f01d0
+
+== refused-fok-queue-prorata (prorata, stp=CANCEL_NEWEST, maxOrders=100000, shard=0)
+refused-fok-queue-prorata/0000 SUBMIT      q0 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#1/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:5 n=1 oid=1 tid=0 eid=1 | 3f2730dffb1a502f  # first in the queue
+refused-fok-queue-prorata/0001 ICEBERG     q1 S L 100x9 GTC disp3   | NEW                          | T[] E[ACCEPTED#2/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:8 n=2 oid=2 tid=0 eid=2 | 19a942cf2efdb7b4  # second
+refused-fok-queue-prorata/0002 SUBMIT      q2 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#3/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:13 n=3 oid=3 tid=0 eid=3 | ebd46a0f3c64a7c3  # third: the sender's own order
+refused-fok-queue-prorata/0003 SUBMIT      q2 S L 100x4 GTC         | NEW                          | T[] E[ACCEPTED#4/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:17 n=4 oid=4 tid=0 eid=4 | e959d25e1ab5743a  # fourth: another of the sender's
+refused-fok-queue-prorata/0004 SUBMIT      q3 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#5/NEW/0] | OPEN last=0 mark=0 bid=- ask=100:22 n=5 oid=5 tid=0 eid=5 | 3843cba9c5660aff  # fifth, behind them
+refused-fok-queue-prorata/0005 SUBMIT      q2 B L 100x90 FOK+CANCEL_NEWEST | REJECTED:FOK_CANNOT_FILL     | T[] E[REJECTED#6/FOK_CANNOT_FILL/REJECTED/19] | OPEN last=0 mark=0 bid=- ask=100:22 n=5 oid=6 tid=5 eid=6 | eb8730aa1b93ce78  # refused at its own order, having traded
+refused-fok-queue-prorata/0006 SUBMIT      q4 B L 100x6 GTC         | FILLED                       | T[6:100x3 b7 s1 m1 t7 B seq6 7:100x1 b7 s3 m3 t7 B seq7 8:100x1 b7 s4 m4 t7 B seq8 9:100x1 b7 s5 m5 t7 B seq9] E[ACCEPTED#7/FILLED/6 TRADE#7/100x3 TRADE#7/100x1 TRADE#7/100x1 TRADE#7/100x1] | OPEN last=100 mark=0 bid=- ask=100:16 n=5 oid=7 tid=9 eid=11 | ef14067a6d51678c  # fills from the front of the same queue
+refused-fok-queue-prorata/0007 SUBMIT      q5 B L 100x7 IOC         | FILLED                       | T[10:100x2 b8 s1 m1 t8 B seq10 11:100x2 b8 s2 m2 t8 B seq11 12:100x1 b8 s3 m3 t8 B seq12 13:100x1 b8 s4 m4 t8 B seq13 14:100x1 b8 s5 m5 t8 B seq14] E[ACCEPTED#8/FILLED/7 TRADE#8/100x2 TRADE#8/100x2 TRADE#8/100x1 TRADE#8/100x1 TRADE#8/100x1] | OPEN last=100 mark=0 bid=- ask=100:9 n=4 oid=8 tid=14 eid=17 | b66f1d9f2c58a7a3  # and the next
+refused-fok-queue-prorata/0008 CANCEL_ALL  q0                       | CANCELLED n=0                | T[] E[] | OPEN last=100 mark=0 bid=- ask=100:9 n=4 oid=8 tid=14 eid=17 | b66f1d9f2c58a7a3
+refused-fok-queue-prorata/0009 CANCEL_ALL  q1                       | CANCELLED n=1                | T[] E[CANCELED#2/CANCELLED/2] | OPEN last=100 mark=0 bid=- ask=100:8 n=3 oid=8 tid=14 eid=18 | 4796e3a7ee7069d3
+refused-fok-queue-prorata/0010 CANCEL_ALL  q2                       | CANCELLED n=2                | T[] E[CANCELED#3/CANCELLED/2 CANCELED#4/CANCELLED/2] | OPEN last=100 mark=0 bid=- ask=100:3 n=1 oid=8 tid=14 eid=20 | 2ba86216167502ef
+refused-fok-queue-prorata/0011 CANCEL_ALL  q3                       | CANCELLED n=1                | T[] E[CANCELED#5/CANCELLED/2] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=8 tid=14 eid=21 | 37d8e8720d3d4dd7
+refused-fok-queue-prorata/0012 SUBMIT      q0 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#9/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:5 n=1 oid=9 tid=14 eid=22 | 876536e23ac8b78a  # first in the queue
+refused-fok-queue-prorata/0013 ICEBERG     q1 S L 100x9 GTC disp3   | NEW                          | T[] E[ACCEPTED#10/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:8 n=2 oid=10 tid=14 eid=23 | e1d5b0971b0420ce  # second
+refused-fok-queue-prorata/0014 SUBMIT      q2 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#11/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:13 n=3 oid=11 tid=14 eid=24 | 4fd857eaecff9244  # third: the sender's own order
+refused-fok-queue-prorata/0015 SUBMIT      q2 S L 100x4 GTC         | NEW                          | T[] E[ACCEPTED#12/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:17 n=4 oid=12 tid=14 eid=25 | e92573c1f6f32bc9  # fourth: another of the sender's
+refused-fok-queue-prorata/0016 SUBMIT      q3 S L 100x5 GTC         | NEW                          | T[] E[ACCEPTED#13/NEW/0] | OPEN last=100 mark=0 bid=- ask=100:22 n=5 oid=13 tid=14 eid=26 | 535aa9d6a53f5344  # fifth, behind them
+refused-fok-queue-prorata/0017 SUBMIT      q2 B L 100x90 FOK+CANCEL_BOTH | REJECTED:FOK_CANNOT_FILL     | T[] E[REJECTED#14/FOK_CANNOT_FILL/REJECTED/19 CANCELED#11/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:17 n=4 oid=14 tid=19 eid=28 | b315a47f6c4ebe34  # refused at its own order, having traded
+refused-fok-queue-prorata/0018 SUBMIT      q4 B L 100x6 GTC         | FILLED                       | T[20:100x3 b15 s9 m9 t15 B seq20 21:100x1 b15 s10 m10 t15 B seq21 22:100x1 b15 s12 m12 t15 B seq22 23:100x1 b15 s13 m13 t15 B seq23] E[ACCEPTED#15/FILLED/6 TRADE#15/100x3 TRADE#15/100x1 TRADE#15/100x1 TRADE#15/100x1] | OPEN last=100 mark=0 bid=- ask=100:11 n=4 oid=15 tid=23 eid=33 | 5c8a7c457fd7263e  # fills from the front of the same queue
+refused-fok-queue-prorata/0019 SUBMIT      q5 B L 100x7 IOC         | FILLED                       | T[24:100x2 b16 s9 m9 t16 B seq24 25:100x2 b16 s10 m10 t16 B seq25 26:100x1 b16 s12 m12 t16 B seq26 27:100x2 b16 s13 m13 t16 B seq27] E[ACCEPTED#16/FILLED/7 TRADE#16/100x2 TRADE#16/100x2 ACCEPTED#10/NEW/0 TRADE#16/100x1 TRADE#16/100x2] | OPEN last=100 mark=0 bid=- ask=100:7 n=3 oid=16 tid=27 eid=39 | 1ef4a20894527244  # and the next
+refused-fok-queue-prorata/0020 CANCEL_ALL  q0                       | CANCELLED n=0                | T[] E[] | OPEN last=100 mark=0 bid=- ask=100:7 n=3 oid=16 tid=27 eid=39 | 1ef4a20894527244
+refused-fok-queue-prorata/0021 CANCEL_ALL  q1                       | CANCELLED n=1                | T[] E[CANCELED#10/CANCELLED/0] | OPEN last=100 mark=0 bid=- ask=100:4 n=2 oid=16 tid=27 eid=40 | db0d2aa474894b40
+refused-fok-queue-prorata/0022 CANCEL_ALL  q2                       | CANCELLED n=1                | T[] E[CANCELED#12/CANCELLED/2] | OPEN last=100 mark=0 bid=- ask=100:2 n=1 oid=16 tid=27 eid=41 | 1d13614f7477b282
+refused-fok-queue-prorata/0023 CANCEL_ALL  q3                       | CANCELLED n=1                | T[] E[CANCELED#13/CANCELLED/3] | OPEN last=100 mark=0 bid=- ask=- n=0 oid=16 tid=27 eid=42 | f140ccc04436363b
+
 == coverage
-commands: BUST=3 CANCEL=128 CANCEL_ALL=32 CANCEL_ONLY=12 EXPIRE_DUE=1 HALT=22 ICEBERG=17 OCO=2 PEGGED=3 REDUCE=71 REPLACE=59 RESUME=37 SET_MARK=2 SET_PHASE=12 STOP=5 SUBMIT=781 TRAILING=1
-events: ACCEPTED=470 REJECTED=418 TRADE=178 CANCELED=150 TRIGGERED=6 REPLACED=12 HALTED=19 RESUMED=27 CANCEL_ONLY=17 BUSTED=1
-verdicts: BUSTED=1 CANCELLED=103 FILLED=89 NEW=232 OK=86 PARTIALLY_FILLED=8 PENDING_TRIGGER=4 REDUCED=7 REJECTED=658
-rejections: ALREADY_BUSTED=1 DUPLICATE_CLIENT_ORDER_ID=1 FOK_CANNOT_FILL=41 INVALID_EXPIRY=1 INVALID_QUANTITY=2 MARKET_NO_LIQUIDITY=10 NEW_ORDERS_HALTED=178 NOTIONAL_OVERFLOW=1 ORDER_BELOW_MIN_NOTIONAL=2 ORDER_BELOW_MIN_QTY=2 ORDER_EXCEEDS_MAX_NOTIONAL=3 ORDER_EXCEEDS_MAX_QTY=3 ORDER_NOT_FOUND=226 POST_ONLY_WOULD_CROSS=14 PRICE_OUTSIDE_BAND=1 TOO_MANY_ORDERS=1 TRADING_HALTED=170 UNKNOWN_TRADE=1
-orderTypes: LIMIT=455 MARKET=27
-timeInForce: DAY=1 FOK=23 GTC=411 GTD=2 IOC=45
-stpModes: ALLOW=41 CANCEL_BOTH=45 CANCEL_NEWEST=33 CANCEL_OLDEST=39 DECREMENT=36
-policies: fifo=948 prorata=240
-trades 162
+commands: BUST=3 CANCEL=128 CANCEL_ALL=48 CANCEL_ONLY=12 EXPIRE_DUE=1 HALT=22 ICEBERG=21 OCO=2 PEGGED=3 REDUCE=71 REPLACE=59 RESUME=37 SET_MARK=2 SET_PHASE=12 STOP=5 SUBMIT=809 TRAILING=1
+events: ACCEPTED=501 REJECTED=422 TRADE=204 CANCELED=164 TRIGGERED=6 REPLACED=12 HALTED=19 RESUMED=27 CANCEL_ONLY=17 BUSTED=1
+verdicts: BUSTED=1 CANCELLED=119 FILLED=97 NEW=252 OK=86 PARTIALLY_FILLED=8 PENDING_TRIGGER=4 REDUCED=7 REJECTED=662
+rejections: ALREADY_BUSTED=1 DUPLICATE_CLIENT_ORDER_ID=1 FOK_CANNOT_FILL=45 INVALID_EXPIRY=1 INVALID_QUANTITY=2 MARKET_NO_LIQUIDITY=10 NEW_ORDERS_HALTED=178 NOTIONAL_OVERFLOW=1 ORDER_BELOW_MIN_NOTIONAL=2 ORDER_BELOW_MIN_QTY=2 ORDER_EXCEEDS_MAX_NOTIONAL=3 ORDER_EXCEEDS_MAX_QTY=3 ORDER_NOT_FOUND=226 POST_ONLY_WOULD_CROSS=14 PRICE_OUTSIDE_BAND=1 TOO_MANY_ORDERS=1 TRADING_HALTED=170 UNKNOWN_TRADE=1
+orderTypes: LIMIT=486 MARKET=27
+timeInForce: DAY=1 FOK=23 GTC=438 GTD=2 IOC=49
+stpModes: ALLOW=41 CANCEL_BOTH=47 CANCEL_NEWEST=35 CANCEL_OLDEST=39 DECREMENT=36
+policies: fifo=972 prorata=264
+trades 188
 auctionTrades 16
 uncrosses 4
 triggers 6
-refills 23
+refills 26
 busts 1
-icebergRestores 2
+icebergRestores 6
 cascadeTerminals 1

@@ -7,6 +7,28 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
+### Added
+
+- **`OrderBook.Rank` and `OrderBook.Restore`**, which put a removed order back at the
+  queue position it had.
+
+### Changed
+
+- **`matching.SemanticsVersion` 5 → 6**, for the fix below. A log written by an earlier
+  build is refused rather than replayed into a different queue: take a snapshot on the
+  old build and start from it, or see [`docs/RUNBOOKS.md`](docs/RUNBOOKS.md).
+
+### Fixed
+
+- **A rejected fill-or-kill no longer changes queue priority.** The orders it had traded
+  with before it was refused were put back at the end of their price level. Under the
+  default self-trade mode, a client with an order resting behind others could send a
+  fill-or-kill that was refused at its own order and so move that order ahead of them,
+  without a trade. `CANCEL_BOTH` and pro-rata matching were affected too. Every order
+  now returns to its own place ([`docs/PINNED-DEFECTS.md`](docs/PINNED-DEFECTS.md) §14).
+  Reported by [@Taz33m](https://github.com/Taz33m) in
+  [#31](https://github.com/intrepidkarthi/orderbook/issues/31).
+
 ## [0.33.0] - 2026-12-31
 
 ### Changed

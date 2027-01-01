@@ -165,6 +165,28 @@ func Corpus() []Scenario {
 			},
 			Script: stpIceberg(),
 		},
+		{
+			// A fill-or-kill refused PARTWAY down a level, because its sender's own
+			// order is resting there (issue #31). The corpus had refusals and it had
+			// self-matches, and never a refusal that had already traded with somebody
+			// ahead of the self-match. So makers put back behind that order moved no
+			// line. Appended last, like the scenario above and for its reason.
+			Name:   "refused-fok-queue",
+			Config: base,
+			Script: refusedFOKQueue(),
+		},
+		{
+			// The same script where the level is shared out by size. The makers are not
+			// consumed from the front there, so putting them back at the front would be
+			// wrong in a way the scenario above cannot see.
+			Name: "refused-fok-queue-prorata",
+			Config: func() matching.Config {
+				c := base()
+				c.ProRata = true
+				return c
+			},
+			Script: refusedFOKQueue(),
+		},
 	}
 }
 
@@ -676,5 +698,27 @@ func stpIceberg() []Cmd {
 		Note: "maker to zero: CANCELED, and the order reads CANCELLED to match"})
 	s.add(Cmd{Kind: CancelAll, User: "w4"})
 
+	return s.cmds
+}
+
+// refusedFOKQueue rests orders around the sender's own and has the sender's fill-or-kill
+// refused there. The buys that follow print the maker ids, which is where a changed
+// queue shows.
+func refusedFOKQueue() []Cmd {
+	var s scriptBuilder
+	for _, mode := range []matching.SelfTradePrevention{matching.STPCancelNewest, matching.STPCancelBoth} {
+		s.add(Cmd{Kind: Submit, User: "q0", Sell: true, Price: 100, Qty: 5, Note: "first in the queue"})
+		s.add(Cmd{Kind: Iceberg, User: "q1", Sell: true, Price: 100, Qty: 9, DisplayQty: 3, Note: "second"})
+		s.add(Cmd{Kind: Submit, User: "q2", Sell: true, Price: 100, Qty: 5, Note: "third: the sender's own order"})
+		s.add(Cmd{Kind: Submit, User: "q2", Sell: true, Price: 100, Qty: 4, Note: "fourth: another of the sender's"})
+		s.add(Cmd{Kind: Submit, User: "q3", Sell: true, Price: 100, Qty: 5, Note: "fifth, behind them"})
+		s.add(Cmd{Kind: Submit, User: "q2", Price: 100, Qty: 90, TIF: types.TIFFillOrKill, STP: string(mode),
+			Note: "refused at its own order, having traded"})
+		s.add(Cmd{Kind: Submit, User: "q4", Price: 100, Qty: 6, Note: "fills from the front of the same queue"})
+		s.add(Cmd{Kind: Submit, User: "q5", Price: 100, Qty: 7, TIF: types.TIFImmediateOrCancel, Note: "and the next"})
+		for _, u := range []string{"q0", "q1", "q2", "q3"} {
+			s.add(Cmd{Kind: CancelAll, User: u})
+		}
+	}
 	return s.cmds
 }
