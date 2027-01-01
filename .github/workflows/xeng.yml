@@ -4,13 +4,18 @@ name: Cross-engine
 # pinned commit, replays bench-basic-v1.obt through its adapter, and is folded into
 # the OBDG core digest by one encoder. Only engines whose digest agrees are timed.
 # Everything runs in one job, interleaved, so every engine sees the same runner.
-# Nothing here fails on time; the table goes to the job summary.
+# Nothing here fails on time; the tables go to the job summary.
+#
+# The whole comparison runs twice, with the kernel's transparent huge pages at
+# `madvise` and at `always`. Which one a runner image ships has changed under this
+# workflow, and it moves the Go engines about 2x and CppTrader not at all
+# (CROSS-ENGINE.md §13). A table that does not name the setting cannot be read.
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: "replays per engine, interleaved"
+        description: "replays per engine at each huge-page setting, interleaved"
         type: number
         default: 11
 
@@ -75,39 +80,50 @@ jobs:
           engines=(self geseq orderbook-rs cpptrader)
           declare -A bin=([self]="$BIN/xeng-self run" [geseq]="$BIN/geseq" [orderbook-rs]="$BIN/orderbook-rs" [cpptrader]="$BIN/cpptrader")
           mkdir -p out
+          thp=/sys/kernel/mm/transparent_hugepage/enabled
+          tee out/host.txt < <(echo "image $ImageOS $ImageVersion, kernel $(uname -r), huge pages as shipped: $(cat $thp)")
           n=${#engines[@]}
-          for r in $(seq 1 "$ROUNDS"); do
-            # Rotate the order each round, so no engine always runs first or last.
-            for k in $(seq 0 $((n - 1))); do
-              e=${engines[$(( (k + r) % n ))]}
-              exe=${bin[$e]%% *}
-              if [ ! -x "$exe" ]; then
-                continue
-              fi
-              ${bin[$e]} < tape.txt > "out/$e-$r.out" 2> "out/$e-$r.err" || echo "$e round $r exited $?" | tee -a out/failures.txt
+          for pages in madvise always; do
+            echo "$pages" | sudo tee "$thp" > /dev/null
+            grep -q "\[$pages\]" "$thp" || { echo "::error::could not set huge pages to $pages"; exit 1; }
+            mkdir -p "out/$pages"
+            for r in $(seq 1 "$ROUNDS"); do
+              # Rotate the order each round, so no engine always runs first or last.
+              for k in $(seq 0 $((n - 1))); do
+                e=${engines[$(( (k + r) % n ))]}
+                exe=${bin[$e]%% *}
+                if [ ! -x "$exe" ]; then
+                  continue
+                fi
+                ${bin[$e]} < tape.txt > "out/$pages/$e-$r.out" 2> "out/$pages/$e-$r.err" || echo "$pages: $e round $r exited $?" | tee -a out/failures.txt
+              done
             done
           done
-          ls out | head -50
 
       - name: Table
         run: |
-          args=()
-          for e in self geseq orderbook-rs cpptrader; do
-            found=0
-            for f in out/$e-*.out; do
-              [ -e "$f" ] && { args+=("$e=$f"); found=1; }
-            done
-            [ $found = 1 ] || args+=("$e=out/$e-not-built.out")
-          done
           {
             echo "### Cross-engine replay of bench-basic-v1"
+            for pages in madvise always; do
+              args=()
+              for e in self geseq orderbook-rs cpptrader; do
+                found=0
+                for f in out/$pages/$e-*.out; do
+                  [ -e "$f" ] && { args+=("$e=$f"); found=1; }
+                done
+                [ $found = 1 ] || args+=("$e=out/$pages/$e-not-built.out")
+              done
+              echo
+              echo "**Transparent huge pages: \`$pages\`**"
+              echo
+              "$BIN/xeng" table "$TAPE" "$DIGEST" "${args[@]}"
+            done
             echo
-            "$BIN/xeng" table "$TAPE" "$DIGEST" "${args[@]}"
-            echo
-            echo "Runner CPU: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) vCPUs. Rounds: ${{ inputs.rounds }}, interleaved, rotated."
+            echo "Runner CPU: $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) vCPUs. Rounds: ${{ inputs.rounds }} at each setting, interleaved, rotated."
+            echo "Host: $(cat out/host.txt)."
             echo "Commit: \`${GITHUB_SHA}\`. A shared runner, one tape: this table ranks nothing outside itself (CROSS-ENGINE.md §1)."
             if [ -s out/failures.txt ]; then echo; echo '```'; cat out/failures.txt; echo '```'; fi
-            for f in out/*-1.err; do
+            for f in out/*/*-1.err; do
               [ -s "$f" ] && { echo; echo "\`$f\`:"; echo '```'; head -20 "$f"; echo '```'; }
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -117,7 +133,8 @@ jobs:
         with:
           name: xeng-outputs
           path: |
-            out/*-1.out
-            out/*.err
+            out/*/*-1.out
+            out/*/*.err
+            out/host.txt
             out/failures.txt
           if-no-files-found: ignore
