@@ -55,3 +55,16 @@ func TestRunHoldsTheBookAndMixesTheFlow(t *testing.T) {
 		t.Errorf("unexpected report:\n%s", got)
 	}
 }
+
+// TestClockResolvesACommand: a command takes a few hundred nanoseconds, so a clock that
+// moves in larger steps than that would report most of them as zero.
+func TestClockResolvesACommand(t *testing.T) {
+	if cost, step := clockCost(); step <= 0 || step > 1000 || cost > 2000 {
+		t.Errorf("a clock read costs %d ns and steps by %d ns", cost, step)
+	}
+	start := now()
+	time.Sleep(50 * time.Millisecond)
+	if d := time.Duration(now() - start); d < 45*time.Millisecond || d > 5*time.Second {
+		t.Errorf("50 ms read as %v", d)
+	}
+}
