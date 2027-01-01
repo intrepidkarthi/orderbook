@@ -273,3 +273,54 @@ AMD EPYC 7763 (4 vCPUs), 11 rounds interleaved, all four engines agreeing on `co
   user-string interning (whose most that a hint could save was about 3% on CI,
   [`ACCOUNT-HINT.md`](ACCOUNT-HINT.md)), and the self-trade and per-account checks.
 
+## 13. The runner's huge pages, and why the Go engines swung (2027-01-01)
+
+**What was seen.** Two runs of 101 rounds put this engine at 4.7× and 4.5× CppTrader's
+time, where §12 read 2.5× ([53111942762](https://github.com/intrepidkarthi/orderbook/actions/runs/53111942762),
+[53113829404](https://github.com/intrepidkarthi/orderbook/actions/runs/53113829404)).
+geseq, pinned to the same commit throughout, had slowed by more. CppTrader and
+OrderBook-rs had not moved.
+
+**What it was not.** One job on an AMD EPYC 9V45 replayed the same tape with v0.29.0,
+with `main`, with both Go engines built by go1.27.1, with the collector off and with
+each engine pinned to a core, 41 rounds each
+([53116169155](https://github.com/intrepidkarthi/orderbook/actions/runs/53116169155)).
+None of those brought the old ratio back.
+
+**What it was.** The kernel's transparent huge pages. The same job changed that one
+setting between rounds:
+
+| Engine | `madvise`, as shipped | `always` | Page faults |
+|---|---:|---:|---|
+| CppTrader | 3.15 ms | 3.13 ms | 1,716 → 1,556 |
+| geseq | 9.91 ms | 3.98 ms | 26,760 → 1,024 |
+| this engine | 13.89 ms (4.4×) | 7.44 ms (2.4×) | 11,211 → 535 |
+| this engine at v0.29.0 | 14.69 ms (4.7×) | 8.40 ms (2.7×) | 11,129 → 537 |
+
+Each replay is a new process. Its heap is memory the kernel has not handed over yet, so
+the timed loop pays for a page fault at each first touch: 4 KB at a time under
+`madvise`, 2 MB at a time under `always`. Go's heap does not ask for huge pages, so it
+gets them only under `always`.
+
+**What that says about the earlier sections.** At `always` the ratio is §12's, so the
+runs of October 7 to 27 most likely had it. That is an inference: no run recorded the
+setting. It also explains the re-run of 2026-10-30, which the README had set aside as
+"the runner and not the code" without knowing which part of the runner.
+
+**What changed.** The workflow runs the whole comparison at both settings, sets them
+itself, and prints the one the image shipped with. Its first run
+([53118541485](https://github.com/intrepidkarthi/orderbook/actions/runs/53118541485),
+Intel Xeon 8573C, 51 rounds each, all four agreeing on `core`):
+
+| Engine | `madvise` | `always` |
+|---|---:|---:|
+| CppTrader | 4.86 ms | 4.90 ms |
+| geseq | 16.11 ms | 8.88 ms |
+| this engine | 21.79 ms (4.5×) | 14.12 ms (2.9×) |
+| OrderBook-rs | 61.71 ms | 61.85 ms |
+
+Neither column is the true one. A replay that lasts milliseconds measures a process
+starting up as much as an engine matching, and an engine that stays up has touched its
+memory already: under sustained load the setting is worth about 5%
+([`CONFIG.md`](CONFIG.md#the-go-runtime)). Faulting the pools in before the clock starts
+would take this out of the measurement, and is the next step here.

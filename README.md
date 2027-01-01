@@ -315,6 +315,7 @@ gaps no library work can close, because they are properties of your deployment.
   engine's own event stream, so they count what the book saw rather than what the
   gateway believed it sent, and nothing a scrape touches goes through the command
   queue. `cmd/obsoak` drives the venue at a sustained rate and reports what grows.
+  `cmd/obsustain` drives one bare engine and reports how its latency holds.
   The longest run is four hours over three books — 14.4M messages, goroutines and
   descriptors flat across 240 samples, no orphans ([docs/SOAK.md](docs/SOAK.md) §1e).
   The first hour of ever running it found a defect that the whole test suite, two
@@ -462,25 +463,25 @@ things on different machines, so this repository does not compare them
 ([LANDSCAPE.md](docs/LANDSCAPE.md) §6). It compares engines on one tape instead.
 `bench-basic-v1` is 50,000 limit orders and cancels that any engine can express. Each
 engine is built at a pinned commit on the same CI runner, in the same job, interleaved
-over 11 rounds. An engine is timed only after its trades and final book reproduce this
+over 51 rounds. An engine is timed only after its trades and final book reproduce this
 one's digest exactly.
 
-| Engine | Language | Same trades and book | Median replay |
-|---|---|---|---:|
-| [CppTrader](https://github.com/chronoxor/CppTrader) | C++ | yes | 4.87 ms |
-| [geseq/orderbook](https://github.com/geseq/orderbook) | Go | yes | 6.44 ms |
-| this engine | Go | yes | 12.24 ms |
-| [OrderBook-rs](https://github.com/joaquinbejar/OrderBook-rs) | Rust | yes | 57.54 ms |
+| Engine | Language | Same trades and book | Huge pages `always` | Huge pages `madvise` |
+|---|---|---|---:|---:|
+| [CppTrader](https://github.com/chronoxor/CppTrader) | C++ | yes | 4.90 ms | 4.86 ms |
+| [geseq/orderbook](https://github.com/geseq/orderbook) | Go | yes | 8.88 ms | 16.11 ms |
+| this engine | Go | yes | 14.12 ms | 21.79 ms |
+| [OrderBook-rs](https://github.com/joaquinbejar/OrderBook-rs) | Rust | yes | 61.85 ms | 61.71 ms |
 
-[CI run 40479120157](https://github.com/intrepidkarthi/orderbook/actions/runs/40479120157),
-AMD EPYC 7763, 4 vCPUs, one shared runner, after v0.29.0's ladder and before the atomic
-last trade price. A re-run on 2026-10-30 is not quoted: both Go engines slowed by
-1.6-2.5× on it while CppTrader did not move, on the same toolchain, which is the runner and
-not the code. On this tape this
-engine is about 2.5× slower than CppTrader and 1.9× slower than geseq, down from about
-3.3× and 3× before the prefilled pools and the ladder. Where the rest goes is in
-[CROSS-ENGINE.md](docs/CROSS-ENGINE.md) §12. The table ranks nothing outside this tape.
-What each adapter pays inside its timed loop is in
+Median replay, [CI run 53118541485](https://github.com/intrepidkarthi/orderbook/actions/runs/53118541485),
+Intel Xeon 8573C, 4 vCPUs, one shared runner. The two columns are one Linux setting,
+transparent huge pages. It decides how fast a new Go process gets its first memory, and
+each replay here is a new process that lasts milliseconds. On this tape this engine is
+2.9× slower than CppTrader at `always` and 4.5× at `madvise`, and 1.6× and 1.4× slower
+than geseq. On an engine that stays up the setting is worth about 5%
+([CONFIG.md](docs/CONFIG.md#the-go-runtime)). How it was found, and what the earlier
+figures here did not say, is in [CROSS-ENGINE.md](docs/CROSS-ENGINE.md) §13. The table
+ranks nothing outside this tape. What each adapter pays inside its timed loop is in
 [CROSS-ENGINE.md](docs/CROSS-ENGINE.md) §8.
 
 Facts about the same three engines, from their source at the pinned commits:
