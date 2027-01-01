@@ -1,8 +1,8 @@
 # Book Index — Where a Replay Spends Its Time After COMMAND-TIME
 
-Status: **closed, not merged** — the dense index (§5) is 26–34% faster on the engine tape and failed the real-flow rule twice; the maintainer declined to accept the trade (§6.3) · Part of M11 in
+Status: **closed, not merged** — the dense index (§5) is 26–34% faster on the engine tape and failed the real-flow rule twice; the maintainer declined to accept the trade (§6.3). A version without the branch failed it again and showed no gain under steady load (§9) · Part of M11 in
 [`PERFORMANCE-ROADMAP.md`](PERFORMANCE-ROADMAP.md) · Author: Karthikeyan NG ·
-Last updated: 2026-12-23
+Last updated: 2027-01-01
 
 Companion documents: [`BOOK-LADDER.md`](BOOK-LADDER.md) (the last structural change,
 and the lesson that laptop A/B cannot resolve under 10%),
@@ -362,3 +362,100 @@ publisher that has once fallen fully behind holds up to 2 × 65,536 slots, about
 per symbol at `obgw`'s depth. A stalled queue also holds up to twice as many events
 before it drops any. `TestAStalledPumpShiftsTheQueueRarely` counts the cuts; with the old
 condition put back it fails at every depth.
+
+## 9. The dense index again, without the branch (2027-01-01)
+
+### 9.1 The design
+
+§6 left two ways forward: an index of its own for the engine's book, or accepting the
+trade. This is a third. What §5 cost the hashed path was a branch in every lookup, and
+the branch is not needed. The index of a key is
+
+```
+(key * mult) >> shift          shift = 64 - log2(buckets)
+```
+
+With `mult = 2^64/φ` that is Fibonacci hashing, as today. With `mult = 1 << shift` the
+multiplication moves the key's low bits to the top and the shift brings them back, which
+is the low-bit index of §5. **Both modes run the same instructions on different data.**
+
+`orderbook.Config.DenseIDs` and its use by `matching.NewEngine` are §5's. What changes
+for a book that does not set it: the multiplier is loaded from the index, beside the
+shift it already loads, where it was a constant in the code. So this does **not** meet
+§6.3's condition that the hashed path be left alone entirely, and it has to pass the
+measurement instead.
+
+§5 said colliding ids are "not an input anyone controls". Not quite: a client that
+cancels all but one order in every `buckets` leaves ids that share a bucket. That is
+131,072 accepted orders for each extra link at the default size, and only if nobody else
+trades in between, so the orders themselves cost a venue far more than the link does.
+
+### 9.2 The rule, set before any CI data
+
+§5.1's rule with §6.1's allowance, unchanged, against `main` at `81c90c6`, three new
+dispatches of each:
+
+- `bench-gate.yml` `compare`: `TapeReplay/sink=nil` **≤ 0.95 in all three**, and none of
+  `MatchInto`, `CancelReplaceInto`, `LevelChurn` fails.
+- `itch-ab.yml`: median paired ratio **≤ 1.01 in all three**, identical books. With 20
+  ABBA pairs rather than 10, because §6.2's third run missed by 0.2% with pairs that
+  ranged from 0.886 to 1.200. The threshold stays where it was.
+
+Both pass, it is proposed for merging. Either fails, it is not, and this section says so.
+None of §6's runs count towards it.
+
+### 9.3 Measured (2027-01-01): not merged
+
+Branch `perf/dense-index`, head `64ec823`.
+
+**`bench-gate.yml`**
+([53139594145](https://github.com/intrepidkarthi/orderbook/actions/runs/53139594145),
+[53139605268](https://github.com/intrepidkarthi/orderbook/actions/runs/53139605268),
+[53139616199](https://github.com/intrepidkarthi/orderbook/actions/runs/53139616199)),
+median ratios, allocations identical:
+
+| Benchmark | Run 1 (Xeon 6975P-C) | Run 2 (Xeon 8573C) | Run 3 (EPYC 9V45) |
+|---|---:|---:|---:|
+| `TapeReplay/sink=nil` | **0.732** | **0.740** | **0.747** |
+| `Engine_MatchInto` | 0.893 | 0.919 | 0.998 |
+| `Engine_CancelReplaceInto` | 0.957 | 0.954 | 0.933 |
+| `OrderBook_LevelChurn` | 1.008 | 1.012 | 1.005 |
+
+The first half passes.
+
+**`itch-ab.yml`**, 20 ABBA pairs each, identical books
+([53139596140](https://github.com/intrepidkarthi/orderbook/actions/runs/53139596140),
+[53139607100](https://github.com/intrepidkarthi/orderbook/actions/runs/53139607100),
+[53139618132](https://github.com/intrepidkarthi/orderbook/actions/runs/53139618132)):
+
+| Run | Base, ns/message | Head, ns/message | Median of 40 paired ratios | Range |
+|---|---:|---:|---:|---|
+| 1 | 10.23 | 10.27 | 1.006 | 0.965-1.043 |
+| 2 | 9.58 | 9.59 | 1.001 | 0.964-1.035 |
+| 3 | 4.62 | 4.73 | **1.017** | 0.933-1.091 |
+
+**The second half fails: run 3 is over 1.01.** Removing the branch did not remove the
+cost, if there is one to remove. By the rule, it is not merged.
+
+### 9.4 The gain does not show under steady load either
+
+This is the better reason. `cmd/obsustain` runs one engine for a while with 20,000 orders
+resting. Base and head alternated on a 2-vCPU VM:
+
+| Flow | p50, base → head | Commands a second |
+|---|---|---:|
+| cancels drawn from the whole book, `GOGC=100`, 3 pairs | 216 → 220 ns | -3.0% |
+| the same, `GOGC=800`, 4 pairs | 248 → 240 ns | -0.8% |
+| nine cancels in ten among the last 500 orders, `GOGC=800`, 4 pairs | 204 → 200 ns | +1.0% |
+
+None of these is a 26% gain, and none is clearly a gain. (The last row used a patched
+copy of the tool.) The likely explanation was that the tape starts a new engine for every
+replay, so that the gain would be in touching the index's memory for the first time. **It
+is not that**: replaying the tape on an engine that had already taken 300,000 orders
+still gave 0.82, against 0.79 on a new one on the same machine. What the tape has and
+steady flow lacks is not established. It holds 3,400 orders rather than 20,000 and aims
+three cancels in four at the last 24 commands.
+
+**What follows.** `TapeReplay` can show a large gain that a longer run on a larger book
+does not. §3's rule had only the tape; a later candidate for the match path should have
+to show its gain on both.
