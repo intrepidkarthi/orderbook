@@ -21,10 +21,9 @@ versions may include breaking changes).
 - **`matching.SemanticsVersion` 5 → 6**, for the fix below. A log written by an earlier
   build is refused rather than replayed into a different queue: take a snapshot on the
   old build and start from it, or see [`docs/RUNBOOKS.md`](docs/RUNBOOKS.md).
-
-- **The cross-engine comparison runs at both transparent-huge-page settings.** A change
-  in the CI runners' default had doubled the Go engines' times; the README's table now
-  shows both ([`docs/CROSS-ENGINE.md`](docs/CROSS-ENGINE.md) §13).
+- **The cross-engine comparison runs at both transparent-huge-page settings.** It
+  moves the Go engines' times by up to 2.5× and CppTrader's not at all, and no earlier
+  run recorded it; the README's table now shows both ([`docs/CROSS-ENGINE.md`](docs/CROSS-ENGINE.md) §13).
 
 ### Fixed
 

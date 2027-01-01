@@ -255,15 +255,16 @@ rounds, in ns:
   nine times. Set `GOMEMLIMIT` beside it, below the container's limit.
 - **The worst case does not improve.** It stayed at about 3 ms throughout, on a shared
   machine whose own pauses are in that figure.
-- **With one core the gain is at p99**: 2,048 to 512 ns with the process pinned to one,
-  where the collector has nowhere else to run.
+- **With one core the gain is at p99 too**: 2,048 to 512 ns with the process pinned to
+  one, where the collector has nowhere else to run (one 20-second run a setting, on a
+  different machine from the table).
 
 **Transparent huge pages** (`/sys/kernel/mm/transparent_hugepage/enabled`) at `always`
 instead of `madvise` took the median from about 240 to 220-228 ns in the same runs and
 left the tail alone. They matter far more to a process that has just started
 ([`CROSS-ENGINE.md`](CROSS-ENGINE.md) §13).
 
-These are the bare engine on an AMD EPYC 7763 runner
+The table is the bare engine on an AMD EPYC 7763 runner
 ([53116656904](https://github.com/intrepidkarthi/orderbook/actions/runs/53116656904)).
 **They are not the gateway's figures.** Behind `cmd/obgw` a command also waits in a
 queue and for the log, whose `fsync` is milliseconds
