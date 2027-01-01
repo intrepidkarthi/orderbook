@@ -7,14 +7,18 @@ versions may include breaking changes).
 
 ## [Unreleased]
 
-### Added
+## [0.34.0] - 2027-01-01
 
-- **`OrderBook.Rank` and `OrderBook.Restore`**, which put a removed order back at the
-  queue position it had.
-- **`cmd/obsustain`**, which drives one engine for as long as it is told to and prints
-  the latency distribution of every interval. What it found is in
-  [`docs/CONFIG.md`](docs/CONFIG.md): `GOGC=800` cuts the bare engine's p99.9 about
-  fivefold.
+### Fixed
+
+- **A rejected fill-or-kill no longer changes queue priority.** The orders it had traded
+  with before it was refused were put back at the end of their price level. Under the
+  default self-trade mode, a client with an order resting behind others could send a
+  fill-or-kill that was refused at its own order and so move that order ahead of them,
+  without a trade. `CANCEL_BOTH` and pro-rata matching were affected too. Every order
+  now returns to its own place ([`docs/PINNED-DEFECTS.md`](docs/PINNED-DEFECTS.md) §14).
+  Reported by [@Taz33m](https://github.com/Taz33m) in
+  [#31](https://github.com/intrepidkarthi/orderbook/issues/31).
 
 ### Changed
 
@@ -28,16 +32,14 @@ versions may include breaking changes).
   moves the Go engines' times by up to 2.5× and CppTrader's not at all, and no earlier
   run recorded it; the README's table now shows both ([`docs/CROSS-ENGINE.md`](docs/CROSS-ENGINE.md) §13).
 
-### Fixed
+### Added
 
-- **A rejected fill-or-kill no longer changes queue priority.** The orders it had traded
-  with before it was refused were put back at the end of their price level. Under the
-  default self-trade mode, a client with an order resting behind others could send a
-  fill-or-kill that was refused at its own order and so move that order ahead of them,
-  without a trade. `CANCEL_BOTH` and pro-rata matching were affected too. Every order
-  now returns to its own place ([`docs/PINNED-DEFECTS.md`](docs/PINNED-DEFECTS.md) §14).
-  Reported by [@Taz33m](https://github.com/Taz33m) in
-  [#31](https://github.com/intrepidkarthi/orderbook/issues/31).
+- **`OrderBook.Rank` and `OrderBook.Restore`**, which put a removed order back at the
+  queue position it had.
+- **`cmd/obsustain`**, which drives one engine for as long as it is told to and prints
+  the latency distribution of every interval. What it found is in
+  [`docs/CONFIG.md`](docs/CONFIG.md): `GOGC=800` cuts the bare engine's p99.9 about
+  fivefold.
 
 ## [0.33.0] - 2026-12-31
 
@@ -3948,7 +3950,8 @@ trailing), GTC/IOC/FOK, self-trade prevention, a price-band circuit breaker, FIF
 and pro-rata allocation, L1/L2/L3 market data, a surveillance starter kit, and a
 market-microstructure research harness with a WebAssembly demo.
 
-[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/intrepidkarthi/orderbook/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/intrepidkarthi/orderbook/compare/v0.30.1...v0.31.0
