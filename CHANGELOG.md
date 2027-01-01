@@ -22,7 +22,7 @@ versions may include breaking changes).
 
 ### Changed
 
-- **`matching.SemanticsVersion` 5 → 6**, for the fix below. A log written by an earlier
+- **`matching.SemanticsVersion` 5 → 6**, for the fix above. A log written by an earlier
   build is refused rather than replayed into a different queue: take a snapshot on the
   old build and start from it, or see [`docs/RUNBOOKS.md`](docs/RUNBOOKS.md).
 - **The documents say that the durable log does not work on Windows**, where segment
