@@ -11,12 +11,20 @@ versions may include breaking changes).
 
 - **`OrderBook.Rank` and `OrderBook.Restore`**, which put a removed order back at the
   queue position it had.
+- **`cmd/obsustain`**, which drives one engine for as long as it is told to and prints
+  the latency distribution of every interval. What it found is in
+  [`docs/CONFIG.md`](docs/CONFIG.md): `GOGC=800` cuts the bare engine's p99.9 about
+  fivefold.
 
 ### Changed
 
 - **`matching.SemanticsVersion` 5 → 6**, for the fix below. A log written by an earlier
   build is refused rather than replayed into a different queue: take a snapshot on the
   old build and start from it, or see [`docs/RUNBOOKS.md`](docs/RUNBOOKS.md).
+
+- **The cross-engine comparison runs at both transparent-huge-page settings.** A change
+  in the CI runners' default had doubled the Go engines' times; the README's table now
+  shows both ([`docs/CROSS-ENGINE.md`](docs/CROSS-ENGINE.md) §13).
 
 ### Fixed
 

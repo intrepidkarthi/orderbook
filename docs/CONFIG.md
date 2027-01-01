@@ -231,6 +231,50 @@ Size the queue to cover your worst-case burst × drain latency. See
 
 ---
 
+## The Go runtime
+
+Two settings outside this library move its latency. Neither is set for you: an embedded
+library does not own its process.
+
+**`GOGC`, the collector's target, is worth setting.** The engine keeps few live objects
+and the caller allocates an order per command, so at the default of 100 the collector
+runs dozens of times a second over a heap of some 20 MB. Raising it spends memory to run
+it less often. `cmd/obsustain` at 20,000 resting orders, 50 seconds a setting, two
+rounds, in ns:
+
+| `GOGC` | p50 | p99 | p99.9 | p99.99 |
+|---:|---:|---:|---:|---:|
+| 100 (default) | 228, 248 | 560, 592 | 5,120, 5,376 | 16,384, 17,408 |
+| 200 | 240, 240 | 512, 528 | 4,736, 4,736 | 12,544, 12,544 |
+| 400 | 240, 240 | 496, 504 | 4,032, 3,968 | 10,496, 10,496 |
+| **800** | 240, 240 | 496, 488 | **976, 1,024** | 10,496, 10,240 |
+| 1600 | 240, 240 | 504, 480 | 896, 880 | 10,752, 10,240 |
+
+- **800 cuts p99.9 about fivefold**, and more buys little.
+- **The heap grows to about `1 + GOGC/100` times the live data**, so 800 means up to
+  nine times. Set `GOMEMLIMIT` beside it, below the container's limit.
+- **The worst case does not improve.** It stayed at about 3 ms throughout, on a shared
+  machine whose own pauses are in that figure.
+- **With one core the gain is at p99**: 2,048 to 512 ns with the process pinned to one,
+  where the collector has nowhere else to run.
+
+**Transparent huge pages** (`/sys/kernel/mm/transparent_hugepage/enabled`) at `always`
+instead of `madvise` took the median from about 240 to 220-228 ns in the same runs and
+left the tail alone. They matter far more to a process that has just started
+([`CROSS-ENGINE.md`](CROSS-ENGINE.md) §13).
+
+These are the bare engine on an AMD EPYC 7763 runner
+([53116656904](https://github.com/intrepidkarthi/orderbook/actions/runs/53116656904)).
+**They are not the gateway's figures.** Behind `cmd/obgw` a command also waits in a
+queue and for the log, whose `fsync` is milliseconds
+([`BENCHMARKS.md`](BENCHMARKS.md)), and nobody has measured `GOGC` there. Measure your
+own:
+
+```sh
+go build -o obsustain ./cmd/obsustain
+GOGC=800 ./obsustain -duration 10m -interval 1m
+```
+
 ## Order-level options
 
 Set per order (via `types.NewOrder` / `Instrument.NewOrder` and helpers):
